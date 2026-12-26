@@ -29,6 +29,8 @@ export interface StatementItem {
   qty: number;
   frame_cents: number;
   lens_cents: number;
+  /** F24 · the frame warranty sold on the line (cents, no tax; already INSIDE `list_cents`, not in `frame_cents` or `lens_cents`). */
+  warranty_cents: number;
   list_cents: number;
   /** Lens codes; the panel resolves their labels with the lens catalog. Null = frame only. */
   lens: { design: string | null; material: string | null; photo: string | null; ar: string | null } | null;
@@ -59,6 +61,8 @@ export interface StatementSale {
   items: StatementItem[];
   list_cents: number;
   discount_cents: number;
+  /** F24 · Σ of the lines' frame warranties (cents, no tax); inside `list_cents` and `total_cents`. */
+  warranty_cents?: number; // optional so older fixtures and callers keep compiling; absent means 0
   tax_cents: number;
   total_cents: number;
   paid_cents: number;
@@ -72,6 +76,8 @@ export interface StatementTotals {
   voided_count: number;
   list_cents: number;
   discount_cents: number;
+  /** F24 · Σ of the frame warranties of the completed sales (cents, no tax); inside `list_cents` and `total_cents`. */
+  warranty_cents: number;
   tax_cents: number;
   total_cents: number;
   paid_cents: number;
@@ -184,6 +190,7 @@ export interface RawFact {
   tax_cents: number | string | null;
   frame_cents: number | string | null;
   lenses_cents: number | string | null;
+  warranty_cents?: number | string | null;
 }
 
 export interface StatementInput {
@@ -239,6 +246,7 @@ export function buildSales(input: StatementInput): StatementSale[] {
           qty: Math.max(1, n(f.qty)),
           frame_cents: n(f.frame_cents),
           lens_cents: n(f.lenses_cents),
+          warranty_cents: n(f.warranty_cents),
           list_cents: n(f.list_cents),
           lens: withLenses ? { design: f.lens_design, material: f.lens_material ?? null, photo: f.lens_photo ?? null, ar: f.lens_ar ?? null } : null,
         };
@@ -267,6 +275,7 @@ export function buildSales(input: StatementInput): StatementSale[] {
         items,
         list_cents: s.list_cents == null ? total : n(s.list_cents),
         discount_cents: n(s.discount_cents),
+        warranty_cents: facts.reduce((sum, f) => sum + n(f.warranty_cents), 0),
         tax_cents: facts.reduce((sum, f) => sum + n(f.tax_cents), 0),
         total_cents: total,
         paid_cents: n(s.paid_cents),
@@ -293,7 +302,7 @@ export function buildSales(input: StatementInput): StatementSale[] {
  */
 export function statementTotals(sales: StatementSale[]): StatementTotals {
   const live = sales.filter((s) => s.status !== "voided");
-  const sum = (k: "list_cents" | "discount_cents" | "tax_cents" | "total_cents" | "paid_cents" | "insurance_cents" | "balance_cents") => live.reduce((a, s) => a + s[k], 0);
+  const sum = (k: "list_cents" | "discount_cents" | "warranty_cents" | "tax_cents" | "total_cents" | "paid_cents" | "insurance_cents" | "balance_cents") => live.reduce((a, s) => a + (s[k] ?? 0), 0);
 
   const byMethod = new Map<string, { code: string; label: { es: string; en: string } | null; cents: number }>();
   const bySeller = new Map<string, { seller_code: string | null; count: number; total_cents: number }>();
@@ -320,6 +329,7 @@ export function statementTotals(sales: StatementSale[]): StatementTotals {
     voided_count: sales.length - live.length,
     list_cents: sum("list_cents"),
     discount_cents: sum("discount_cents"),
+    warranty_cents: sum("warranty_cents"),
     tax_cents: sum("tax_cents"),
     total_cents: sum("total_cents"),
     paid_cents: sum("paid_cents"),
@@ -387,7 +397,7 @@ export async function loadStatement(container: MedusaContainer, scope: Statement
       : none<RawPayment>(),
     saleIds.length
       ? (pg("sale_fact").whereNull("deleted_at").whereIn("sale_id", saleIds).select(
-          "sale_id", "line_item_id", "title", "brand", "category", "lens_design", "lens_material", "lens_photo", "lens_ar", "qty", "list_cents", "tax_cents", "frame_cents", "lenses_cents"
+          "sale_id", "line_item_id", "title", "brand", "category", "lens_design", "lens_material", "lens_photo", "lens_ar", "qty", "list_cents", "tax_cents", "frame_cents", "lenses_cents", "warranty_cents"
         ) as Promise<RawFact[]>)
       : none<RawFact>(),
     customerIds.length ? (pg("customer").whereIn("id", customerIds).select("id", "first_name", "last_name", "email") as Promise<CustomerRow[]>) : none<CustomerRow>(),

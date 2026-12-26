@@ -24,6 +24,7 @@
 // Estilos: comercial-f7.css
 // Lo usan: AdminDashboard.jsx
 import LabSurcharges from "./LabSurcharges.jsx";
+import WarrantyConfig from "./WarrantyConfig.jsx";
 import { useEffect, useRef, useState } from "react";
 import { useLang } from "../i18n/LanguageContext.jsx";
 import { useFeedback } from "../components/Feedback.jsx";
@@ -368,7 +369,7 @@ export default function PosConfig() {
       {/* Las tiendas donde se acepta solo las cambia quien las ve todas: con el
           privilegio solo se ven las propias y se quitaría sin querer de las demás. */}
       {payments && <TabPanel idBase="posconfig" value="methods" current={cur} keep><Methods stores={ctx.stores} canEditStores={admin} /></TabPanel>}
-      {admin && <TabPanel idBase="posconfig" value="limits" current={cur} keep><Limits /><RxUseConfig /><LabSurcharges /></TabPanel>}
+      {admin && <TabPanel idBase="posconfig" value="limits" current={cur} keep><Limits /><RxUseConfig /><WarrantyConfig /><LabSurcharges /></TabPanel>}
       {(admin || manager) && <TabPanel idBase="posconfig" value="claims" current={cur} keep><Claims stores={ctx.stores} /></TabPanel>}
     </div>
   );

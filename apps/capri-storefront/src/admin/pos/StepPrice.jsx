@@ -16,14 +16,20 @@ import HelpTip from "../HelpTip.jsx";
 import OpticalChange from "./OpticalChange.jsx";
 import { promoOf } from "../pricing/promo.js";
 import { promoEffect } from "../adminPromotions.js";
+import WarrantyOffer, { monthsText } from "./WarrantyOffer.jsx";
+import { splitQuote, warrantyEligible, warrantyOffered } from "./warranty.js";
 
 /**
  * Componente React `StepPrice`. Props: frameCards, q, qStatus, store, promoId, setPromoId, promoRef,
  * setPromoRef, promo, promoWaitsRef, custInfo, discount, setDiscount, ctx, m, busy, askApproval, approval,
  * reason, setReason. El contexto, los datos y las reglas están en la cabecera de este archivo.
+ * F24: `lines` (las del asistente), `warranty` (el ajuste «Garantía de montura» o null) y `onWarranty(key, on)`: el interruptor de la garantía
+ * y su renglón propio en la tabla y en los totales (la garantía no lleva descuento: la lista de la cotización la trae dentro y aquí se separa).
  */
-export default function StepPrice({ frameCards, q, qStatus, store, promoId, setPromoId, promoRef, setPromoRef, promo, promoWaitsRef, custInfo, discount, setDiscount, ctx, m, busy, askApproval, approval, reason, setReason }) {
+export default function StepPrice({ lines = [], warranty = null, onWarranty = () => {}, frameCards, q, qStatus, store, promoId, setPromoId, promoRef, setPromoRef, promo, promoWaitsRef, custInfo, discount, setDiscount, ctx, m, busy, askApproval, approval, reason, setReason }) {
   const { t } = useLang();
+  const sp = q ? splitQuote(q.quote) : null;
+  const warrLabel = (months) => monthsText(t, "adm.f24.pos.warrantyRow", months);
   return (
     <>
       {frameCards}
@@ -34,16 +40,30 @@ export default function StepPrice({ frameCards, q, qStatus, store, promoId, setP
           <table className="adm-table responsive pos-quote">
             <thead><tr><th>{t("adm.pos.price.item")}</th><th>{t("adm.pos.price.list")}</th><th>{t("adm.pos.price.tax")}</th><th>{t("adm.pos.price.total")}</th></tr></thead>
             <tbody>
-              {q.quote.lines.map((l, i) => (
-                <tr key={i} className={l.below_minimum ? "warn" : ""}>
-                  <td data-label={t("adm.pos.price.item")}>{l.kind === "own_frame" ? t("adm.pos.own.tag") : l.kind === "store_frame" ? `${t("adm.pos.store.tag")} · ${l.title}` : l.title}{l.variant_title ? ` · ${l.variant_title}` : ""}{l.below_minimum && <small className="pos-flag"> {t("adm.pos.price.belowMin")}</small>}{promoOf(l) && <small className="pos-sum-promo pos-promo-line">{t("adm.pm.promoBefore")} <s>{m(promoOf(l).before)}</s> · {t("adm.pm.promoTag", { pct: promoOf(l).pct })}</small>}</td>
-                  <td data-label={t("adm.pos.price.list")}>{m(l.list)}</td>
-                  <td data-label={t("adm.pos.price.tax")}>{l.tax_amount ? m(l.tax_amount) : "—"}</td>
-                  <td data-label={t("adm.pos.price.total")}><b>{m(l.unit_price)}</b></td>
-                </tr>
-              ))}
+              {q.quote.lines.map((l, i) => {
+                const sl = sp.lines[i];
+                return [
+                  <tr key={i} className={l.below_minimum ? "warn" : ""}>
+                    <td data-label={t("adm.pos.price.item")}>{l.kind === "own_frame" ? t("adm.pos.own.tag") : l.kind === "store_frame" ? `${t("adm.pos.store.tag")} · ${l.title}` : l.title}{l.variant_title ? ` · ${l.variant_title}` : ""}{l.below_minimum && <small className="pos-flag"> {t("adm.pos.price.belowMin")}</small>}{promoOf(l) && <small className="pos-sum-promo pos-promo-line">{t("adm.pm.promoBefore")} <s>{m(promoOf(l).before)}</s> · {t("adm.pm.promoTag", { pct: promoOf(l).pct })}</small>}</td>
+                    <td data-label={t("adm.pos.price.list")}>{m(sl.listCents / 100)}</td>
+                    <td data-label={t("adm.pos.price.tax")}>{sl.taxAmountCents ? m(sl.taxAmountCents / 100) : "—"}</td>
+                    <td data-label={t("adm.pos.price.total")}><b>{m(sl.totalCents / 100)}</b></td>
+                  </tr>,
+                  sl.priceCents > 0 && (
+                    <tr key={`${i}-w`} className="pos-warr-row" data-testid="quote-warranty-row">
+                      <td data-label={t("adm.pos.price.item")}>{warrLabel(sl.months)}</td>
+                      <td data-label={t("adm.pos.price.list")}>{m(sl.priceCents / 100)}</td>
+                      <td data-label={t("adm.pos.price.tax")}>{sl.taxCents ? m(sl.taxCents / 100) : "—"}</td>
+                      <td data-label={t("adm.pos.price.total")}><b>{m((sl.priceCents + sl.taxCents) / 100)}</b></td>
+                    </tr>
+                  ),
+                ];
+              })}
             </tbody>
           </table>
+          {warrantyOffered(warranty) && lines.filter(warrantyEligible).map((l) => (
+            <WarrantyOffer key={l.key} setting={warranty} on={Boolean(l.warranty)} onChange={(v) => onWarranty(l.key, v)} money={m} label={l.title || ""} />
+          ))}
           {(store?.promotions || []).length > 0 && (
             <div className="pos-promo">
               <label><span><Icon name="tag" size={12} /> {t("adm.promo.pos.label")}</span>
@@ -72,9 +92,10 @@ export default function StepPrice({ frameCards, q, qStatus, store, promoId, setP
             <small className="muted">{ctx.discount_limit_pct == null ? t("adm.pos.price.noLimit") : t("adm.pos.price.limit", { n: ctx.discount_limit_pct })}</small>
           </div>
           <dl className="pos-totals">
-            <dt>{t("adm.pos.price.listTotal")}</dt><dd>{m(q.quote.list_cents / 100)}</dd>
+            <dt>{t("adm.pos.price.listTotal")}</dt><dd>{m(sp.listWithoutCents / 100)}</dd>
             {q.quote.discount_cents > 0 && <><dt>{q.discount_source === "promotion" && q.promotion ? t("adm.promo.pos.line", { name: q.promotion.name, n: q.quote.discount_pct }) : t("adm.pos.price.discountAmt", { n: q.quote.discount_pct })}</dt><dd>−{m(q.quote.discount_cents / 100)}</dd></>}
             {q.promotion && !q.promotion.pct && <><dt>{t("adm.promo.pos.included", { name: q.promotion.name })}</dt><dd>{q.promotion.value_cents ? m(q.promotion.value_cents / 100) : "✓"}</dd></>}
+            {sp.warrantyCents > 0 && <><dt>{warrLabel(sp.months)}</dt><dd data-testid="quote-warranty-total">+{m(sp.warrantyCents / 100)}</dd></>}
             {q.quote.tax_cents > 0 && <><dt>{t("adm.pos.price.tax")}</dt><dd>{m(q.quote.tax_cents / 100)}</dd></>}
             <dt className="big">{t("adm.pos.price.total")}</dt><dd className="big">{m(q.quote.total)}</dd>
           </dl>

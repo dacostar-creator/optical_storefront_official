@@ -44,7 +44,7 @@ export async function GET(req: AuthenticatedMedusaRequest, res: MedusaResponse):
       .where(day, ">=", from)
       .where(day, "<=", to)
       .select(
-        "s.id", "s.number", "s.establishment_id", "s.seller_id", "s.seller_code", "s.status", "s.total_cents", "s.list_cents", "s.discount_cents", "s.discount_pct",
+        "s.id", "s.number", "s.establishment_id", "s.seller_id", "s.seller_code", "s.status", "s.total_cents", "s.list_cents", "s.discount_cents", "s.warranty_cents", "s.discount_pct",
         "s.voided_at", "s.void_reason", "s.void_note", "s.voided_by", "s.deleted_at", "s.delete_reason", "s.deleted_by",
         pg.raw("to_char((s.created_at AT TIME ZONE ?)::date, 'YYYY-MM-DD') AS sold_on", [tz])
       )
@@ -60,7 +60,7 @@ export async function GET(req: AuthenticatedMedusaRequest, res: MedusaResponse):
       seller_id: (r.seller_id as string | null) ?? null, seller_code: (r.seller_code as string | null) ?? null,
       sold_on: String(r.sold_on), status: r.status === "voided" ? "voided" : "completed",
       total_cents: Number(r.total_cents), list_cents: r.list_cents == null ? null : Number(r.list_cents),
-      discount_cents: Number(r.discount_cents) || 0, discount_pct: Number(r.discount_pct) || 0,
+      discount_cents: Number(r.discount_cents) || 0, warranty_cents: Number(r.warranty_cents) || 0, discount_pct: Number(r.discount_pct) || 0,
       voided_at: iso(r.voided_at), void_reason: (r.void_reason as string | null) ?? null, void_note: (r.void_note as string | null) ?? null, voided_by: (r.voided_by as string | null) ?? null,
       deleted_at: iso(r.deleted_at), delete_reason: (r.delete_reason as string | null) ?? null, deleted_by: (r.deleted_by as string | null) ?? null,
     }));

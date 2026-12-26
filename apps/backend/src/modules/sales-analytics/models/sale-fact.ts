@@ -47,6 +47,10 @@ export const SaleFact = model.define("sale_fact", {
   lenses_cents: model.number().default(0),
   /** Lab surcharge for a high power (lib/lab-surcharge.ts), cents; part of the lenses' cost. */
   lab_surcharge_cents: model.number().default(0),
+  /** F24 (lib/frame-warranty.ts): the frame warranty sold on the line, cents without tax; already INSIDE list_cents and total_cents. */
+  warranty_cents: model.number().default(0),
+  /** F24: the tax that warranty carries (0 unless the store declares it taxable); already inside tax_cents. */
+  warranty_tax_cents: model.number().default(0),
   total_cents: model.number(),
   payment_methods: model.json().nullable(),
   status: model.enum(["active", "voided"]).default("active"),

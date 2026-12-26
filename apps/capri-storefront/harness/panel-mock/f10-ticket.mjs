@@ -62,7 +62,7 @@ ok("La franja sigue tras cerrar la tarjeta, misma fecha", /30/.test(st2) && /nov
 
 // 4) Venta mínima (cliente nuevo, montura de catálogo, graduación pendiente, efectivo).
 const fill = async (sel, v) => { const l = page.locator(sel).first(); await l.fill(v); await l.blur(); };
-await fill("input[name=first_name]", "Pedro"); await fill("input[name=last_name]", "Atrasado"); await fill("input[name=phone]", "(305) 555-0123"); await wait(600);
+await fill("input[name=first_name]", "Pedro"); await fill("input[name=last_name]", "Atrasado"); await fill("input[name=phone]", "(305) 555-0123"); await page.locator("input[type=date]").first().fill("1985-03-14"); /* F24: fecha de nacimiento obligatoria con lentes */ await wait(600);
 await page.locator(".pos-wears input[type=radio]").nth(1).check().catch(() => {}); await advance();
 await page.locator(".pos-ac input[role=combobox]").fill("DC25"); await wait(900); await page.locator(".pos-ac-row").first().click({ position: { x: 80, y: 20 } }); await wait(400); await page.locator(".pos-ac-variants button").first().click().catch(() => {}); await wait(400); await advance();
 await page.locator(".pos-rx-pending input[type=checkbox]").check().catch(() => {}); await wait(300); await advance();

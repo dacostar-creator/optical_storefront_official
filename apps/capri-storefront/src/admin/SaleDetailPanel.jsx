@@ -56,6 +56,11 @@ import { WearingPhotoPanel } from "./WearingPhoto.jsx";
 import { StageChip, STAGE_ICON, STAGE_INDEX, nextForward, stageLabel } from "./StageBar.jsx";
 import { DESIGNS, MATERIALS, PHOTO, AR_OPTIONS, L } from "../data/lensPricing.js";
 import CostBreakdown from "./CostBreakdown.jsx";
+import { ageOrMissing, ageYearsText, patientAge } from "./pos/age.js";
+import { warrantyDate, warrantyStatus } from "./pos/warranty.js";
+import { monthsText } from "./pos/WarrantyOffer.jsx";
+import { todayIn } from "./SaleDateCard.jsx";
+import "./f24-ticket-age-warranty.css";
 import "./sale-detail.css";
 import "./sale-date.css";
 
@@ -860,6 +865,8 @@ export default function SaleDetailPanel({ saleId: givenSaleId, orderId: givenOrd
                 <dl className="sd-kv">
                   {custPhone && <><dt>{t("adm.sd.phone")}</dt><dd><a href={`tel:${custPhone}`}>{custPhone}</a></dd></>}
                   {customer?.email && <><dt>{t("adm.sd.email")}</dt><dd><a href={`mailto:${customer.email}`}>{customer.email}</a></dd></>}
+                  {/* F24: la edad SIEMPRE junto al paciente (la del día de la venta si el servidor la manda; si no, por la fecha de nacimiento). */}
+                  {(custName || customer) && <><dt>{t("adm.f24.sd.age")}</dt><dd data-testid="sale-patient-age"><span className={`f24-age ${doc?.customer?.age == null && patientAge(customer?.birth_date) === null ? "missing" : ""}`}>{doc?.customer?.age != null ? ageYearsText(t, doc.customer.age) : ageOrMissing(t, customer?.birth_date)}</span></dd></>}
                   <dt>{t("adm.sd.delivery")}</dt><dd>{s.delivery === "ship" ? <><Icon name="truck" size={13} /> {t("adm.sd.delivery.ship")}</> : <><Icon name="store" size={13} /> {t("adm.sd.delivery.pickup")}</>}</dd>
                   {s.promised_on && <><dt>{t("adm.sd.promised")}</dt><dd><b>{dayLabel(s.promised_on, lang)}</b></dd></>}
                   {s.tray && <><dt>{t("adm.sd.tray")}</dt><dd><b>{s.tray}</b></dd></>}
@@ -874,7 +881,9 @@ export default function SaleDetailPanel({ saleId: givenSaleId, orderId: givenOrd
 
               <Section icon="glasses" title={t("adm.sd.sec.frame")}>
                 {lines.length === 0 && <p className="sd-empty">{t("adm.sd.noLines")}</p>}
-                {lines.map((l, i) => {
+                {lines.map((l0, i) => {
+                  // F24: la garantía se lee de la PROPIA línea del recibo (el servidor la saca del mismo artículo): nunca se casa por posición con otra lista.
+                  const l = l0;
                   const own = l.kind === "own_frame";
                   const lens = l.lens ? [bi(l.lens.design, lang), bi(l.lens.material, lang), bi(l.lens.photo, lang), bi(l.lens.ar, lang)].filter(Boolean) : [];
                   const rx = l.prescription_id ? rxFor(l) : null;
@@ -908,6 +917,12 @@ export default function SaleDetailPanel({ saleId: givenSaleId, orderId: givenOrd
                           {lens.length ? lens.map((x) => <span key={x} className="adm-chip neutral">{x}</span>) : <span className="adm-chip neutral">{t("adm.sd.frameOnly")}</span>}
                           <span className={`adm-chip ${l.prescription_id ? "ok" : "neutral"}`}>{l.prescription_id ? t("adm.sd.rxYes") : t("adm.sd.rxNo")}</span>
                           {l.prescription_id && <RxUseChip use={s.rx_use || "full"} />}
+                          {/* F24: garantía de montura — vigente hasta / vencida el */}
+                          {l.warranty && (() => {
+                            const st = warrantyStatus(l.warranty.expires_on, todayIn(ctx?.timezone));
+                            const when = warrantyDate(l.warranty.expires_on, lang);
+                            return <span className={`f24-warr-chip ${st === "expired" ? "expired" : ""}`} data-testid="sale-warranty" title={monthsText(t, "adm.f24.pos.warrantyRow", l.warranty.months)}>{t(st === "expired" ? "adm.f24.warr.expired" : "adm.f24.warr.active", { date: when })}</span>;
+                          })()}
                         </div>
                         {l.frame?.off_catalog && perms.can_edit && s.status !== "voided" && (
                           <StoreFramePhotoControl saleId={s.id} has={Boolean(l.image_url)}
@@ -917,7 +932,7 @@ export default function SaleDetailPanel({ saleId: givenSaleId, orderId: givenOrd
                           <StoreFrameCostControl saleId={s.id} cost={data.store_frame_cost}
                             onSaved={(cents) => { setData((d) => (d ? { ...d, store_frame_cost: { ...d.store_frame_cost, cost_cents: cents } } : d)); onChanged?.(); }} />
                         )}
-                        <div className="sd-line-price">{l.frame_price > 0 || l.lens_price > 0 ? <>{t("adm.pos.sum.frame")} {m(l.frame_price)} · {t("adm.sd.lenses")} {m(l.lens_price)}</> : m(l.unit_price)}</div>
+                        <div className="sd-line-price">{l.frame_price > 0 || l.lens_price > 0 ? <>{t("adm.pos.sum.frame")} {m(l.frame_price)} · {t("adm.sd.lenses")} {m(l.lens_price)}</> : l.warranty ? m(l.unit_price - (l.warranty.price || 0) - (l.warranty.tax || 0)) : m(l.unit_price)}{l.warranty && <> · {monthsText(t, "adm.f24.pos.warrantyRow", l.warranty.months)} {m(l.warranty.price || 0)}</>}</div>
                         {l.prescription_id && rxAllowed && (
                           <div className="sd-rx">
                             {!rxDoc && <p className="sd-hint">{t("adm.sd.rxLoading")}</p>}

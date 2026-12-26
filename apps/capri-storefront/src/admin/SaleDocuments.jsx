@@ -7,6 +7,10 @@
 // de 80 mm (impresora térmica) y el recibo «doble» (una hoja carta apaisada con
 // copia del cliente y copia de la tienda, para una impresora normal). Los tres
 // llevan la foto de la montura: la del catálogo o la que trajo el cliente.
+// F24 (20-dic-2026): lo primero de TODA hoja es la franja con el color de la tienda y su código en grande (print/docBand.js; también en el rollo térmico: siempre el color
+// de la tienda, negro solo si no tiene; el código va en una placa blanca con texto negro y el nombre con halo); la ficha de laboratorio lleva la EDAD del paciente (o «Edad no registrada» en un recuadro que se note) y una marca
+// «Garantía 12 m» junto a la montura; los recibos llevan la edad en la línea del cliente y, con garantía, su renglón propio y la letra pequeña
+// (`doc.warranty_text`) en el espacio en blanco del pie. Nunca se imprime la fecha de nacimiento: solo la edad.
 // ── Mapa del módulo (FD · 6-dic-2026) ──
 // Escribe: POST /admin/pos/sales/:id/documents, POST /admin/pos/sales/:id/receipt (toda escritura invalida la caché por
 //          prefijo)
@@ -24,6 +28,7 @@ import { money } from "./adminOrders.js";
 import { adminFetch } from "./adminApi.js";
 import { resolveImageSized } from "../data/imageUrl.js";
 import { promoOf } from "./pricing/promo.js";
+import { BAND_CSS, bandHtml } from "./print/docBand.js";
 
 /** Una impresora de rollo (térmica) se reconoce por cómo la describió el dueño en el punto de venta. */
 export const isThermalPrinter = (printer) => /thermal|t[ée]rmic|roll|80\s?mm|58\s?mm/i.test(String(printer ?? ""));
@@ -88,7 +93,7 @@ export function photoBox(line, px, alt = "") {
  * Hoja de estilos incrustada en los documentos de venta que se imprimen o se guardan en PDF (recibo, factura,
  * orden de laboratorio). Va inline porque se abre en una ventana nueva sin los estilos del panel.
  */
-export const PRINT_CSS = `
+export const PRINT_CSS = `${BAND_CSS}
   *{box-sizing:border-box} body{font-family:Arial,Helvetica,sans-serif;color:#111;margin:0}
   .job{width:100%;max-width:7.6in;margin:0 auto;padding:.25in;page-break-after:always}
   .kv tr.hl-photo td{background:#ffd84d!important;color:#111;border-color:#c99a00;-webkit-print-color-adjust:exact;print-color-adjust:exact}
@@ -117,7 +122,7 @@ export const PRINT_CSS = `
   .job .ph{width:45mm;height:22mm;margin:4px 0 6px}
   .rcpt{width:72mm;margin:0 auto;padding:4mm 2mm;font-size:12px}
   .rcpt .c{text-align:center} .rcpt h2{font-size:15px;margin:2px 0}
-  .rcpt table{font-size:11.5px} .rcpt td{border:0;padding:2px 0;vertical-align:top} .rcpt .r{text-align:right;white-space:nowrap}
+  .rcpt table{font-size:11.5px} .rcpt td{border:0;padding:2px 0;vertical-align:top} .rcpt .r{text-align:right;white-space:nowrap} .rcpt td:first-child{white-space:nowrap;padding-right:6px} .rcpt td.r.wrap{white-space:normal;overflow-wrap:anywhere}
   .rcpt .tot td{font-weight:800;font-size:13px;border-top:1px solid #111}
   .rcpt hr{border:0;border-top:1px dashed #111;margin:6px 0}
   .rcpt .qr svg{width:28mm;height:28mm}
@@ -152,6 +157,20 @@ export const PRINT_CSS = `
   .jobduo .cut span{position:absolute;top:2mm;left:-6.5px;font-size:13px;line-height:1;color:#555;background:#fff;transform:rotate(90deg)}
   .jobduo .cut small{position:absolute;bottom:2mm;left:-4px;transform:rotate(-90deg);transform-origin:left top;white-space:nowrap;font-size:8px;color:#777;background:#fff}
   .job .copy{font-size:13px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;text-align:center;margin-top:10px}
+  .job>.sband{margin:-.25in -.25in 3mm;width:calc(100% + .5in)}
+  .pt{display:flex;align-items:center;justify-content:space-between;gap:12px}
+  .pt .nm{min-width:0;overflow-wrap:anywhere}
+  .age{flex:0 0 auto;font-size:18px;font-weight:800;border:2px solid #111;border-radius:4px;padding:2px 10px;white-space:nowrap}
+  .age.none{border:2px dashed #b00;color:#b00;padding:2px 10px}
+  .wmark{display:inline-block;margin-left:6px;padding:0 5px;border:1px solid #111;font-size:12px;font-weight:700;letter-spacing:0;text-transform:none;vertical-align:middle;white-space:nowrap}
+  .wrow td{font-size:.92em}
+  .wfine{font-size:7pt;line-height:1.18;color:#333}
+  .rcpt .sband{margin:-4mm -2mm 2.5mm;width:calc(100% + 4mm)}
+  .rcpt .wfine{margin-top:4px;text-align:left}
+  .duo .sband{margin:0 -4mm 2mm;width:calc(100% + 8mm)}
+  .duo .foot.hasw .bc{flex:0 1 40%;min-width:0;text-align:left} .duo .foot.hasw .bc svg{display:block;max-width:100%} .duo .foot.hasw .bc .muted{font-size:9px;line-height:1.2}
+  .duo .foot .wfine{flex:1 1 0;min-width:0;align-self:center;padding:0 2mm}
+  .jobduo .half>.sband{margin:0 0 2mm}
   @page{margin:8mm}
   @media print{.noprint{display:none}}
 `;
@@ -179,24 +198,48 @@ const workingTableHtml = (w, t) => {
     <p class="muted">${esc(t("adm.f17.print.noAdd"))}${w.pd_note ? ` · ${esc(t("adm.f17.pdNote"))}` : ""}</p>`;
 };
 
+/** F24: la edad del paciente como recuadro de la ficha de laboratorio («Edad: 47 años»), o «Edad: no registrada» en un recuadro rojo discontinuo que se note. */
+const ageBoxHtml = (doc, t) => {
+  const n = doc.customer?.age;
+  if (Number.isInteger(n)) return `<div class="age" data-age="${n}">${esc(t(n === 1 ? "adm.f24.doc.age1" : "adm.f24.doc.age", { n }))}</div>`;
+  // `null` = el paciente no tiene fecha de nacimiento; un documento de un servidor anterior a F24 no trae el campo y no se afirma nada.
+  return n === null ? `<div class="age none" data-age="none">${esc(t("adm.f24.doc.ageMissing"))}</div>` : "";
+};
+/** F24: la edad en la línea del cliente de los recibos, discreta («· 47 años»); vacío si no hay dato. */
+const ageShort = (doc, t) => {
+  const n = doc.customer?.age;
+  return Number.isInteger(n) ? t(n === 1 ? "adm.f24.doc.ageShort1" : "adm.f24.doc.ageShort", { n }) : "";
+};
+/** F24: la garantía de montura de una línea («Garantía de montura · 12 meses»), con la concordancia de 1 mes. */
+const warrantyLabel = (w, t) => t(w.months === 1 ? "adm.f24.doc.warranty1" : "adm.f24.doc.warranty", { m: w.months });
+/** F24: la línea SIN su garantía (la lista de la línea la trae dentro; la garantía sale como renglón propio). Centavos enteros, nunca decimales flotantes. */
+const listWithout = (l) => (l.warranty ? Math.round(Math.round(Number(l.list) * 100) - Math.round(Number(l.warranty.price) * 100)) / 100 : l.list);
+/** F24: la letra pequeña de la garantía en el idioma del ticket (el servidor ya sustituyó {months}, {price} y {expires}); vacío sin garantía. */
+const warrantyFine = (doc, lang) => {
+  const txt = doc.warranty_text ? doc.warranty_text[lang] || doc.warranty_text.es || "" : "";
+  return txt && (doc.lines || doc.tickets?.map((tk) => tk.line) || []).some((l) => l.warranty) ? `<div class="wfine" data-warranty-fine>${esc(txt)}</div>` : "";
+};
+
 /**
  * Ficha de laboratorio: una por línea con lentes. Sin precios ni pagos.
  * `copyKey` (opcional) pone al pie de qué copia se trata: la ficha se imprime
- * doble, como el recibo (jobDuoHtml).
+ * doble, como el recibo (jobDuoHtml). `band: false` la deja sin la franja de color
+ * (la ficha doble pone la suya, a tamaño de media hoja, fuera de la hoja reducida).
  */
-export function jobHtml(doc, copyKey = null) {
+export function jobHtml(doc, copyKey = null, { band = true } = {}) {
   const lang = doc.terminal.ticket_locale === "es" ? "es" : "en";
   const t = tIn(lang);
+  // El nombre de la tienda ya sale en la franja: no se repite aquí (F24).
   const head = (tk) => `
     <div class="jh">
-      <div><b>${esc(doc.business.name)} · ${esc(doc.store.name)}</b>
+      <div><b>${esc(doc.business.name)}</b>
         <small>${esc([doc.store.address, doc.store.phone].filter(Boolean).join(" · "))}</small></div>
-      <div style="text-align:right"><small>${esc(t("adm.doc.job.store"))} <b>${esc(doc.store.code)}</b> · ${esc(t("adm.doc.job.pos"))} <b>${esc(doc.terminal.code || "—")}</b></small>
+      <div style="text-align:right"><small>${esc(t("adm.doc.job.pos"))} <b>${esc(doc.terminal.code || "—")}</b></small>
         <small>${esc(t("adm.doc.job.invoice"))} <b>${esc(doc.sale.number)}</b></small></div>
     </div>
     ${doc.print.reprint ? `<div class="reprint">${esc(t("adm.doc.reprint", { date: fmtDate(new Date().toISOString(), lang) }))}</div>` : ""}
     ${doc.sale.status === "voided" ? `<div class="reprint">${esc(t("adm.doc.voided"))}</div>` : ""}
-    <div class="pt">${esc(doc.customer.name || "—")}</div>
+    <div class="pt"><span class="nm">${esc(doc.customer.name || "—")}</span>${ageBoxHtml(doc, t)}</div>
     ${rxUseBanner(tk.rx_use || "full", doc.sale.rx_multifocal, t)}
     <table class="kv"><tbody>
       <tr><td>${esc(t("adm.doc.job.ordered"))}</td><td>${esc(fmtDate(doc.sale.created_at, lang))}</td></tr>
@@ -219,6 +262,7 @@ export function jobHtml(doc, copyKey = null) {
     const l = tk.line;
     const handling = l.handling === "patient_own_frame" ? t("adm.doc.job.handling.own") : t("adm.doc.job.handling.supplied");
     return `<section class="job">
+      ${band ? bandHtml({ color: doc.store.color, store: doc.store, size: "letter" }) : ""}
       ${head(tk)}
       <div class="grid2">
         <div><h4>${esc(t("adm.doc.job.overview"))}</h4><table class="kv"><tbody>
@@ -234,7 +278,7 @@ export function jobHtml(doc, copyKey = null) {
           <tr class="${l.lens?.photo ? "hl-photo" : ""}"><td>${esc(t("adm.doc.job.intrinsic"))}</td><td>${l.lens?.photo ? `<b>${esc(bi(l.lens.photo, lang))}</b>` : "—"}</td></tr>
           <tr><td>${esc(t("adm.doc.job.coating"))}</td><td>${esc(bi(l.lens?.ar, lang) || "—")}</td></tr>
         </tbody></table></div>
-        <div><h4>${esc(t("adm.doc.job.frame"))}</h4>
+        <div><h4>${esc(t("adm.doc.job.frame"))}${l.warranty ? `<span class="wmark" data-warranty-mark>${esc(t("adm.f24.job.warranty", { m: l.warranty.months }))}</span>` : ""}</h4>
         ${photoBox(l, 480, l.image_url ? "" : t("adm.doc.rcpt.noPhoto"))}
         <table class="kv"><tbody>
           <tr><td>${esc(t("adm.doc.job.handling"))}</td><td><b>${esc(handling)}</b></td></tr>
@@ -282,10 +326,11 @@ export function jobDuoHtml(doc) {
   const t = tIn(lang);
   return doc.tickets.map((tk) => {
     const one = { ...doc, tickets: [tk] };
+    const band = bandHtml({ color: doc.store.color, store: doc.store, size: "half" });
     return `<section class="jobduo">
-      <div class="half">${jobHtml(one, "adm.doc.job.labCopy")}</div>
+      <div class="half">${band}${jobHtml(one, "adm.doc.job.labCopy", { band: false })}</div>
       <div class="cut"><span>✂</span><small>${esc(t("adm.doc.duo.cut"))}</small></div>
-      <div class="half">${jobHtml(one, "adm.doc.job.storeCopy")}</div>
+      <div class="half">${band}${jobHtml(one, "adm.doc.job.storeCopy", { band: false })}</div>
     </section>`;
   }).join("");
 }
@@ -317,8 +362,10 @@ export function receiptHtml(doc) {
   const tot = doc.totals;
   const method = (p) => payMethod(p, t, lang);
   const kindKey = payKindKey;
+  const age = ageShort(doc, t);
   return `<section class="rcpt">
-    <div class="c"><h2>${esc(doc.business.name)} · ${esc(doc.store.name)}</h2>
+    ${bandHtml({ thermal: true, color: doc.store.color, store: doc.store })}
+    <div class="c"><h2>${esc(doc.business.name)}</h2>
       <div>${esc([doc.store.address, doc.store.phone, doc.terminal.code].filter(Boolean).join(" · "))}</div></div>
     ${doc.print.reprint ? `<div class="c reprint">${esc(t("adm.doc.reprint", { date: fmtDate(new Date().toISOString(), lang) }))}</div>` : ""}
     ${doc.sale.status === "voided" ? `<div class="c reprint">${esc(t("adm.doc.voided"))}</div>` : ""}
@@ -327,7 +374,7 @@ export function receiptHtml(doc) {
       <tr><td>${esc(t("adm.doc.rcpt.sale"))}</td><td class="r"><b>${esc(doc.sale.number)}</b></td></tr>
       <tr><td>${esc(t("adm.doc.rcpt.date"))}</td><td class="r">${esc(fmtDate(doc.sale.created_at, lang))}</td></tr>
       ${doc.sale.seller_code ? `<tr><td>${esc(t("adm.doc.rcpt.served"))}</td><td class="r">${esc(doc.sale.seller_code)}</td></tr>` : ""}
-      ${doc.customer.name ? `<tr><td>${esc(t("adm.doc.rcpt.customer"))}</td><td class="r">${esc(doc.customer.name)}</td></tr>` : ""}
+      ${doc.customer.name ? `<tr><td>${esc(t("adm.doc.rcpt.customer"))}</td><td class="r wrap">${esc(doc.customer.name)}${age ? ` <span class="muted">· ${esc(age)}</span>` : ""}</td></tr>` : ""}
     </tbody></table>
     ${rxUseBanner(doc.sale.rx_use || "full", doc.sale.rx_multifocal, t)}
     <hr/>
@@ -337,7 +384,7 @@ export function receiptHtml(doc) {
         const qty = l.quantity > 1 ? ` ×${l.quantity}` : "";
         return `<tr><td class="lp">${photoBox(l, 320, l.image_url ? "" : t("adm.doc.rcpt.noPhoto"))}</td>
           <td>${esc(lineName(l, t))}${qty}${l.sku ? `<br/><span class="muted">${esc(l.sku)}</span>` : ""}${lens ? `<br/><span class="muted">${esc(lens)}</span>` : ""}${promoHtml(l, t, m)}</td>
-          <td class="r">${m(l.list)}</td></tr>`;
+          <td class="r">${m(listWithout(l))}</td></tr>${l.warranty ? `<tr class="wrow" data-warranty-row><td></td><td>${esc(warrantyLabel(l.warranty, t))}</td><td class="r">${m(l.warranty.price)}</td></tr>` : ""}`;
       }).join("")}
     </tbody></table>
     <table><tbody>
@@ -357,6 +404,7 @@ export function receiptHtml(doc) {
     <div class="c qr">${qrSvg(doc.tracking_url)}<div class="muted">${esc(doc.sale.number)} · ${esc(t("adm.doc.rcpt.scan"))}</div></div>
     ${hoursHtml(doc, t, "muted")}
     ${doc.store.receipt_note ? `<hr/><div class="muted">${esc(doc.store.receipt_note)}</div>` : ""}
+    ${warrantyFine(doc, lang)}
     <div class="muted c">${esc(t("adm.doc.rcpt.noRx"))}</div>
   </section>`;
 }
@@ -390,9 +438,11 @@ function duoCopyHtml(doc, t, lang, copyKey) {
   const tot = doc.totals;
   const method = (p) => payMethod(p, t, lang);
   const kv = (k, v) => (v ? `<tr><td>${esc(k)}</td><td class="r">${v}</td></tr>` : "");
+  const age = ageShort(doc, t);
   return `<div class="half">
+    ${bandHtml({ color: doc.store.color, store: doc.store, size: "half" })}
     <div class="dh">
-      <div><b>${esc(doc.business.name)} · ${esc(doc.store.name)}</b>
+      <div><b>${esc(doc.business.name)}</b>
         <small>${esc([doc.store.address, doc.store.phone].filter(Boolean).join(" · "))}</small></div>
       <div style="text-align:right"><div class="no">${esc(doc.sale.number)}</div>
         <small>${esc(fmtDate(doc.sale.created_at, lang))}</small>
@@ -402,7 +452,7 @@ function duoCopyHtml(doc, t, lang, copyKey) {
     ${doc.sale.status === "voided" ? `<div class="reprint">${esc(t("adm.doc.voided"))}</div>` : ""}
     ${rxUseBanner(doc.sale.rx_use || "full", doc.sale.rx_multifocal, t)}
     <div class="who">
-      <div><b>${esc(t("adm.doc.rcpt.customer"))}:</b> ${esc(doc.customer.name || "—")}${doc.customer.phone ? ` · ${esc(t("adm.doc.rcpt.phone"))} ${esc(doc.customer.phone)}` : ""}</div>
+      <div><b>${esc(t("adm.doc.rcpt.customer"))}:</b> ${esc(doc.customer.name || "—")}${age ? ` <span class="muted">· ${esc(age)}</span>` : ""}${doc.customer.phone ? ` · ${esc(t("adm.doc.rcpt.phone"))} ${esc(doc.customer.phone)}` : ""}</div>
       <div><b>${esc(t("adm.doc.rcpt.delivery"))}:</b> ${esc(t(doc.sale.delivery === "ship" ? "adm.pos.pay.ship" : "adm.pos.pay.pickup"))}</div>
     </div>
     <table><thead><tr><th class="lp"></th><th>${esc(t("adm.doc.rcpt.item"))}</th><th class="c">${esc(t("adm.doc.rcpt.qty"))}</th><th class="r">${esc(t("adm.doc.rcpt.price"))}</th></tr></thead><tbody>
@@ -413,7 +463,7 @@ function duoCopyHtml(doc, t, lang, copyKey) {
         const lens = lineLens(l, t, lang);
         return `<tr><td class="lp">${photoBox(l, 320, l.image_url ? "" : t("adm.doc.rcpt.noPhoto"))}</td>
           <td><b>${esc(l.kind === "own_frame" ? lineName(l, t) : specs || lineName(l, t))}</b>${l.sku ? ` <span class="muted">${esc(l.sku)}</span>` : ""}${lens ? `<div class="muted">${esc(lens)}</div>` : ""}${promoHtml(l, t, m)}</td>
-          <td class="c">${l.quantity}</td><td class="r">${m(l.list)}</td></tr>`;
+          <td class="c">${l.quantity}</td><td class="r">${m(listWithout(l))}</td></tr>${l.warranty ? `<tr class="wrow" data-warranty-row><td></td><td>${esc(warrantyLabel(l.warranty, t))}</td><td></td><td class="r">${m(l.warranty.price)}</td></tr>` : ""}`;
       }).join("")}
     </tbody></table>
     <div class="sum">
@@ -435,8 +485,9 @@ function duoCopyHtml(doc, t, lang, copyKey) {
     </div>
     ${hoursHtml(doc, t, "note")}
     ${doc.store.receipt_note ? `<div class="note">${esc(doc.store.receipt_note)}</div>` : ""}
-    <div class="foot">
+    ${(() => { const fine = warrantyFine(doc, lang); return `<div class="foot${fine ? " hasw" : ""}">
       <div class="bc">${code128Svg(doc.sale.number, 30)}<div class="muted">${esc(t("adm.doc.rcpt.noRx"))}</div></div>
+      ${fine}`; })()}
       <div class="qr c">${qrSvg(doc.tracking_url)}<div class="muted">${esc(t("adm.doc.rcpt.scan"))}</div></div>
     </div>
     <div class="copy">${esc(t(copyKey))}</div>
@@ -474,6 +525,12 @@ function imagesSettled(doc, timeoutMs = 4000) {
  * cargadas (o pasan 4 s). `extraCss` va después del CSS común (p. ej. el @page
  * apaisado del recibo doble).
  */
+/** La página completa que se imprime (el mismo texto que usan las pruebas de Playwright para sacar el PDF de cada documento). */
+export function documentPageHtml(title, body, extraCss = "") {
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>${PRINT_CSS}${extraCss}</style></head><body>${body}</body></html>`;
+}
+/** El CSS de página de cada documento: ficha doble y recibo doble en carta apaisada; el rollo, el de siempre. */
+export const PAGE_CSS_BY_KIND = { job: JOB_DUO_PAGE_CSS, receipt_duo: DUO_PAGE_CSS, receipt: "" };
 async function printHtml(title, body, extraCss = "") {
   const frame = document.createElement("iframe");
   frame.setAttribute("aria-hidden", "true");
@@ -481,7 +538,7 @@ async function printHtml(title, body, extraCss = "") {
   document.body.appendChild(frame);
   const d = frame.contentDocument;
   d.open();
-  d.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>${PRINT_CSS}${extraCss}</style></head><body>${body}</body></html>`);
+  d.write(documentPageHtml(title, body, extraCss));
   d.close();
   await imagesSettled(d);
   await new Promise((resolve) => setTimeout(resolve, 100));
@@ -545,9 +602,9 @@ export default function SaleDocuments({ saleId, compact = false, printer = null,
         if (!doc.tickets?.length) { toast({ tone: "info", title: t("adm.doc.noLenses") }); return; }
         const own = doc.tickets.find((tk) => tk.line.own_frame?.photo_url);
         setPhoto(own ? own.line.own_frame.photo_url : null);
-        await printHtml(`${doc.sale.number} · job`, jobDuoHtml(doc), JOB_DUO_PAGE_CSS);
+        await printHtml(`${doc.sale.number} · job`, jobDuoHtml(doc), PAGE_CSS_BY_KIND.job);
       } else if (kind === "receipt_duo") {
-        await printHtml(`${doc.sale.number} · receipt`, receiptDuoHtml(doc), DUO_PAGE_CSS);
+        await printHtml(`${doc.sale.number} · receipt`, receiptDuoHtml(doc), PAGE_CSS_BY_KIND.receipt_duo);
       } else {
         await printHtml(`${doc.sale.number} · receipt`, receiptHtml(doc));
       }

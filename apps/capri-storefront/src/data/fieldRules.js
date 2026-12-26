@@ -66,6 +66,12 @@ export function birthProblem(v, required = false, now = new Date()) {
   return d.getUTCFullYear() >= now.getFullYear() ? "val.birthYear" : null;
 }
 
+/** F24: como `birthProblem`, pero el «vacío» de una venta con lentes tiene su propio mensaje (`val.birthLens`). */
+export function birthRule(v, requireBirth = false, now = new Date()) {
+  const p = birthProblem(v, requireBirth, now);
+  return p === "val.required" ? "val.birthLens" : p;
+}
+
 /** Último día aceptable como nacimiento (31-dic del año pasado): `max` del selector de fecha. */
 export const birthMax = (now = new Date()) => `${now.getFullYear() - 1}-12-31`;
 
@@ -86,7 +92,7 @@ export function addressProblems(a, { required = false, stateRequired = false } =
 }
 
 /** Cliente de una venta del punto de venta. */
-export function customerProblems(c, { requireAddress = false, requireEmail = false, lenient = false } = {}) {
+export function customerProblems(c, { requireAddress = false, requireEmail = false, lenient = false, requireBirth = false } = {}) {
   // `lenient` (POS, dueño 17-nov-2026): nombre, apellido y teléfono VACÍOS no son error —
   // la venta se registra con aviso y se completan después—; escritos mal, sí.
   // Misma regla que `cleanCustomer(..., { lenient })` en el backend (lib/pos.ts).
@@ -101,7 +107,9 @@ export function customerProblems(c, { requireAddress = false, requireEmail = fal
     // La fecha de nacimiento NO es obligatoria: en el mostrador solo se exigen
     // los datos de contacto (decisión del dueño). Si se escribe, se valida
     // igual — una fecha imposible sigue siendo un error.
-    birth_date: birthProblem(c.birth_date, false),
+    // F24 (dueño, 20-dic-2026): SÍ es obligatoria cuando la venta lleva lentes (`requireBirth`): el laboratorista decide según la edad
+    // del paciente. La venta de solo montura sigue como antes.
+    birth_date: birthRule(c.birth_date, requireBirth),
     ...addressProblems({ ...c, state: c.province }, { required: requireAddress }),
   });
 }

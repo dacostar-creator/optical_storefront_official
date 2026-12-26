@@ -68,6 +68,8 @@ export async function GET(req: AuthenticatedMedusaRequest, res: MedusaResponse):
       backdate_max_days: maxBackdateDays(scope.role, settings.backdate_limits),
       // F17 (lib/rx-use.ts): can lenses be made only for distance / near with a multifocal prescription, and what a multifocal sale starts with.
       rx_use: settings.rx_use,
+      // F24 (lib/frame-warranty.ts): the paid frame warranty — switch, price, months, tax and the ticket's small print; the till shows the switch with them.
+      frame_warranty: settings.frame_warranty,
     });
   });
 }

@@ -17,6 +17,11 @@ import { getSale, listPaymentMethods, listTerminals, PosError, type SaleRow } fr
 import { loadPrescriptionRecords } from "./prescription-read";
 import { isRxUse, workingRx, type RxUse, type WorkingRx } from "./rx-use";
 import { promoLinePct } from "./price-matrix";
+import { localParts } from "./alerts";
+import { ageOn } from "./patient-age";
+import { normalizeWarrantySetting, storedWarrantyOf, warrantyText, type FrameWarrantySetting } from "./frame-warranty";
+import { getPosSettings } from "./pos-settings";
+import { normalizeColor } from "./store-color";
 import { presignPrescriptionUrl } from "./s3";
 import { tenant } from "./tenant";
 
@@ -105,6 +110,12 @@ export interface DocLine {
   } | null;
   prescription_id: string | null;
   /**
+   * F24 (lib/frame-warranty.ts): the paid frame warranty on this line, in the document's unit (dollars), or null. `list`, `unit_price` and
+   * `tax_amount` ALREADY include it (`frame_price` and `lens_price` do not): print it as its own row under the line, with
+   * `warranty_text` in the small print, and show the line's price as `list − warranty.price`.
+   */
+  warranty: DocLineWarranty | null;
+  /**
    * The owner's promotion on this line («Productos y precios», sale line
    * metadata `promo`): `list` above is already the reduced price; `before` is
    * the price before it (dollars) and `pct` the line's effective % off, one
@@ -112,6 +123,20 @@ export interface DocLine {
    * The per-part percentages say what was discounted. Null = no promotion.
    */
   promo: DocLinePromo | null;
+}
+
+export interface DocLineWarranty {
+  months: number;
+  price: number;
+  tax: number;
+  /** `YYYY-MM-DD`, the store's calendar. */
+  expires_on: string;
+}
+
+/** The warranty as stored on the order line (`metadata.warranty`), in the document's unit (dollars); null when absent or meaningless. Pure. */
+export function docLineWarranty(raw: unknown): DocLineWarranty | null {
+  const w = storedWarrantyOf(raw);
+  return w ? { months: w.months, price: w.price_cents / 100, tax: w.tax_cents / 100, expires_on: w.expires_on } : null;
 }
 
 export interface DocLinePromo {
@@ -140,7 +165,8 @@ export interface SaleDocument {
   /** `timezone`: the store's IANA zone; every date on a document is shown in it, never in the server's (UTC). */
   business: { name: string; legal_name: string; url: string; support_email: string | null; timezone: string };
   /** `hours`: the store's opening hours (lib/store-hours.ts), printed as one line on receipts; null = not set. */
-  store: { code: string; name: string; address: string | null; phone: string | null; receipt_note: string | null; hours: StoreHours | null };
+  /** F24: `color` = the store's main color `#RRGGBB` (lib/store-color.ts normalizeColor), null when none; the panel paints the band at the top with it. */
+  store: { code: string; name: string; address: string | null; phone: string | null; receipt_note: string | null; hours: StoreHours | null; color: string | null };
   /** `printer`: the till's printer as configured (free text such as "thermal 80mm" or "HP LaserJet"); null when unknown. */
   terminal: { code: string | null; receipt_locale: string; ticket_locale: string; printer: string | null };
   sale: {
@@ -166,7 +192,16 @@ export interface SaleDocument {
     /** The promotion the sale used, printed by name (lib/promotions.ts); null = none. */
     promotion: AppliedPromotion | null;
   };
-  customer: { name: string; phone: string | null };
+  /**
+   * F24: `age` = whole years the patient had on the day of the sale (the store's calendar), or null when they have no birth date.
+   * Only the integer: the birth date never goes into a document.
+   */
+  customer: { name: string; phone: string | null; age: number | null };
+  /**
+   * F24: the small print of the frame warranty, both languages, with the markers filled in (lib/frame-warranty.ts); null when no line
+   * has a warranty. Several lines: `{price}` is the sum and `{expires}` the date.
+   */
+  warranty_text: { es: string; en: string } | null;
   tracking_url: string;
   print: { count: number; reprint: boolean; first_at: string | null };
   /** Receipt kinds only. */
@@ -234,6 +269,21 @@ async function productThumbnails(pg: Knex, productIds: string[]): Promise<Map<st
     // Without a photo the document shows the placeholder.
   }
   return map;
+}
+
+/**
+ * F24 · whole years the customer had on the day of the sale, in the tenant's zone; null without a customer, without a birth date or
+ * when the date is not believable (lib/patient-age.ts). Never throws: a document is printed without the age rather than not at all.
+ */
+async function patientAgeOnSale(pg: Knex, customerId: string | null, soldAt: string): Promise<number | null> {
+  if (!customerId) return null;
+  try {
+    const row = (await pg("customer").where("id", customerId).first("metadata")) as { metadata?: Record<string, unknown> | null } | undefined;
+    const birth = row?.metadata?.["birth_date"];
+    return ageOn(birth, localParts(new Date(soldAt), tenant().timezone).date);
+  } catch {
+    return null;
+  }
 }
 
 export async function buildSaleDocument(
@@ -361,7 +411,9 @@ export async function buildSaleDocument(
           }
         : null,
       prescription_id: (md.prescription_id as string | null) ?? null,
-      promo: docLinePromo(md.promo, list),
+      warranty: docLineWarranty(md.warranty),
+      // The promotion compares the price of the frame and lenses before and after: without the warranty, which it never touches.
+      promo: docLinePromo(md.promo, Math.round((list - (docLineWarranty(md.warranty)?.price ?? 0)) * 100) / 100),
     });
   }
 
@@ -372,12 +424,19 @@ export async function buildSaleDocument(
   const rx_multifocal = rxRows.some((r) => Number(r.od_add) > 0 || Number(r.os_add) > 0);
   const rxUse: RxUse = isRxUse(sale.rx_use) ? sale.rx_use : "full";
 
+  // F24: the patient's age on the day of the sale (the store's calendar; a backdated sale's created_at is that day), integer only.
+  const age = await patientAgeOnSale(pg, sale.customer_id, sale.created_at);
+  // F24: the small print of the warranty — only read when some line has one.
+  const warrantyLines = lines.filter((l) => l.warranty).map((l) => ({ months: l.warranty!.months, price_cents: Math.round(l.warranty!.price * 100), expires_on: l.warranty!.expires_on }));
+  let warrantySetting: FrameWarrantySetting = normalizeWarrantySetting(null);
+  if (warrantyLines.length) warrantySetting = await getPosSettings(container).then((x) => x.frame_warranty).catch(() => normalizeWarrantySetting(null));
+
   const name = [order?.shipping_address?.first_name, order?.shipping_address?.last_name].filter(Boolean).join(" ");
   const t = tenant();
   const base: SaleDocument = {
     kind,
     business: { name: t.name, legal_name: t.legalName, url: t.storefrontUrl, support_email: t.supportEmail, timezone: t.timezone },
-    store: { code: store.code, name: store.name, address: store.address, phone: store.phone, receipt_note: store.receipt_note, hours: store.hours ?? null },
+    store: { code: store.code, name: store.name, address: store.address, phone: store.phone, receipt_note: store.receipt_note, hours: store.hours ?? null, color: normalizeColor(store.color) },
     terminal: { code: terminal?.code ?? null, receipt_locale: terminal?.receipt_locale ?? "es", ticket_locale: terminal?.ticket_locale ?? "en", printer },
     sale: {
       id: sale.id,
@@ -395,7 +454,8 @@ export async function buildSaleDocument(
       rx_multifocal,
       promotion: sale.promotion ?? null,
     },
-    customer: { name, phone: order?.shipping_address?.phone ?? null },
+    customer: { name, phone: order?.shipping_address?.phone ?? null, age },
+    warranty_text: warrantyLines.length ? warrantyText(warrantySetting, warrantyLines) : null,
     // The QR on the receipt opens the existing order tracking — no personal data in it.
     tracking_url: `${storefrontOrigin()}/my-orders`,
     print: { count: prints.count, reprint: prints.count > 0, first_at: prints.first_at },

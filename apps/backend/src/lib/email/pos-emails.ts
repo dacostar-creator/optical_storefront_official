@@ -40,6 +40,7 @@ const COPY = {
     receipt_customer: "Paciente",
     receipt_discount: "Descuento {pct} %",
     receipt_promo: "Precio antes {before} · Promoción −{pct} %",
+    receipt_warranty: "Garantía de montura · {months} meses",
     receipt_tax: "Impuesto de venta",
     receipt_total: "Total",
     receipt_paid_deposit: "Anticipo",
@@ -99,6 +100,7 @@ const COPY = {
     receipt_customer: "Customer",
     receipt_discount: "Discount {pct}%",
     receipt_promo: "Price before {before} · Promotion −{pct}%",
+    receipt_warranty: "Frame warranty · {months} months",
     receipt_tax: "Sales tax",
     receipt_total: "Total",
     receipt_paid_deposit: "Deposit",
@@ -265,8 +267,11 @@ export function renderReceiptEmail(doc: SaleDocument, locale: EmailLocale, extra
     // one): the price before it and by how much, on the simple receipt too —
     // it is what the customer was charged, not health data.
     const promo = l.promo ? posT(locale, "receipt_promo", { before: money(l.promo.before, locale), pct: fmtPct(l.promo.pct) }) : "";
-    if (!detailed) return { name, lens, specs: "", parts: "", promo, price: l.list, image: null, cid: null };
-    return { name, lens: lens || (l.design_code === "frame-only" ? posT(locale, "receipt_frame_only") : ""), specs, parts, promo, price: l.list, image: l.image_url ?? null, cid: extras.itemImages?.[i]?.cid ?? null };
+    // F24: the frame warranty is its own row under the line; the line shows the price of what it sold without it, so the rows still add up to the list.
+    const warranty = l.warranty ? { label: posT(locale, "receipt_warranty", { months: l.warranty.months }), price: l.warranty.price } : null;
+    const price = Math.round((l.list - (l.warranty?.price ?? 0)) * 100) / 100;
+    if (!detailed) return { name, lens, specs: "", parts: "", promo, price, warranty, image: null, cid: null };
+    return { name, lens: lens || (l.design_code === "frame-only" ? posT(locale, "receipt_frame_only") : ""), specs, parts, promo, price, warranty, image: l.image_url ?? null, cid: extras.itemImages?.[i]?.cid ?? null };
   });
   // The shared prescription block, fed with this sale's lines.
   const orderLike = {
@@ -286,9 +291,11 @@ export function renderReceiptEmail(doc: SaleDocument, locale: EmailLocale, extra
   const itemRows = lines
     .map(
       (l) =>
-        `<tr>${detailed ? `<td width="112" style="padding:10px 12px 10px 0;border-bottom:1px solid #e7eaf0;vertical-align:top">${l.image || l.cid ? `<img src="${esc(l.cid ? `cid:${l.cid}` : String(l.image))}" width="100" alt="${esc(l.name)}" style="display:block;width:100px;max-width:100%;height:auto;border:0;border-radius:6px">` : ""}</td>` : ""}<td style="padding:10px 0;border-bottom:1px solid #e7eaf0;font-size:14px;vertical-align:top"><b>${esc(l.name)}</b>${l.specs ? `<div style="color:#5b6472;font-size:12.5px">${esc(l.specs)}</div>` : ""}${l.lens ? `<div style="color:#374151;font-size:12.5px;margin-top:2px">${esc(l.lens)}</div>` : ""}${l.parts ? `<div style="color:#5b6472;font-size:12.5px;margin-top:2px">${esc(l.parts)}</div>` : ""}${l.promo ? `<div style="color:#b45309;font-size:12.5px;font-weight:700;margin-top:2px">${esc(l.promo)}</div>` : ""}</td><td style="padding:10px 0 10px 10px;border-bottom:1px solid #e7eaf0;font-size:14px;font-weight:700;text-align:right;white-space:nowrap;vertical-align:top">${esc(money(l.price, locale))}</td></tr>`
+        `<tr>${detailed ? `<td width="112" style="padding:10px 12px 10px 0;border-bottom:1px solid #e7eaf0;vertical-align:top">${l.image || l.cid ? `<img src="${esc(l.cid ? `cid:${l.cid}` : String(l.image))}" width="100" alt="${esc(l.name)}" style="display:block;width:100px;max-width:100%;height:auto;border:0;border-radius:6px">` : ""}</td>` : ""}<td style="padding:10px 0;border-bottom:1px solid #e7eaf0;font-size:14px;vertical-align:top"><b>${esc(l.name)}</b>${l.specs ? `<div style="color:#5b6472;font-size:12.5px">${esc(l.specs)}</div>` : ""}${l.lens ? `<div style="color:#374151;font-size:12.5px;margin-top:2px">${esc(l.lens)}</div>` : ""}${l.parts ? `<div style="color:#5b6472;font-size:12.5px;margin-top:2px">${esc(l.parts)}</div>` : ""}${l.promo ? `<div style="color:#b45309;font-size:12.5px;font-weight:700;margin-top:2px">${esc(l.promo)}</div>` : ""}</td><td style="padding:10px 0 10px 10px;border-bottom:1px solid #e7eaf0;font-size:14px;font-weight:700;text-align:right;white-space:nowrap;vertical-align:top">${esc(money(l.price, locale))}</td></tr>${l.warranty ? `<tr>${detailed ? "<td></td>" : ""}<td style="padding:6px 0;border-bottom:1px solid #e7eaf0;font-size:13px;color:#374151">${esc(l.warranty.label)}</td><td style="padding:6px 0 6px 10px;border-bottom:1px solid #e7eaf0;font-size:13px;font-weight:700;text-align:right;white-space:nowrap">${esc(money(l.warranty.price, locale))}</td></tr>` : ""}`
     )
     .join("");
+  // F24: the small print of the warranty, in the receipt's language (lib/frame-warranty.ts); nothing without a warranty.
+  const warrantyNote = doc.warranty_text ? doc.warranty_text[locale] : "";
   const sum = (label: string, value: string, strong = false) =>
     `<tr><td style="padding:5px 0;font-size:${strong ? 16 : 14}px;${strong ? "font-weight:800" : "color:#5b6472"}">${esc(label)}</td><td style="padding:5px 0;text-align:right;font-size:${strong ? 16 : 14}px;${strong ? "font-weight:800" : ""}">${esc(value)}</td></tr>`;
   const inner = `
@@ -320,6 +327,7 @@ export function renderReceiptEmail(doc: SaleDocument, locale: EmailLocale, extra
     <div style="margin-top:22px;text-align:center"><a href="${esc(doc.tracking_url)}" style="display:inline-block;background:#0b2f66;color:#fff;text-decoration:none;font-weight:700;padding:12px 24px;border-radius:10px">${esc(posT(locale, "receipt_track"))}</a></div>
     ${showRx ? renderPrescriptions(orderLike, extras.prescriptions ?? {}, locale) : ""}
     ${showRx ? renderRxGlossary(rxList.length > 0, hasHeight, locale) : ""}
+    ${warrantyNote ? `<div style="margin-top:16px;font-size:11px;color:#5b6472;line-height:1.5">${esc(warrantyNote)}</div>` : ""}
     ${doc.store.receipt_note ? `<div style="margin-top:20px;font-size:12px;color:#5b6472;line-height:1.6">${esc(doc.store.receipt_note)}</div>` : ""}
     ${detailed ? "" : `<div style="margin-top:12px;font-size:12px;color:#5b6472">${esc(posT(locale, "receipt_no_rx"))}</div>`}
     ${showRx ? `<div style="margin-top:12px;font-size:12px;color:#5b6472">${esc(posT(locale, "receipt_keep_rx"))}</div>` : ""}`;
@@ -333,7 +341,7 @@ export function renderReceiptEmail(doc: SaleDocument, locale: EmailLocale, extra
       `${posT(locale, "receipt_date")}: ${when}`,
       ...(detailed ? [`${posT(locale, "receipt_store")}: ${[doc.store.name, doc.store.address, doc.store.phone].filter(Boolean).join(" · ")}`] : []),
       "",
-      ...lines.flatMap((l) => [`${l.name}: ${money(l.price, locale)}`, ...[l.specs, l.lens, l.parts, l.promo].filter(Boolean).map((x) => `  ${x}`)]),
+      ...lines.flatMap((l) => [`${l.name}: ${money(l.price, locale)}`, ...[l.specs, l.lens, l.parts, l.promo].filter(Boolean).map((x) => `  ${x}`), ...(l.warranty ? [`${l.warranty.label}: ${money(l.warranty.price, locale)}`] : [])]),
       "",
       ...(tot.discount > 0 || tot.tax > 0 ? [`${posT(locale, "receipt_list")}: ${money(tot.list, locale)}`] : []),
       ...(tot.discount > 0 ? [`${posT(locale, "receipt_discount", { pct: tot.discount_pct })}: −${money(tot.discount, locale)}`] : []),
@@ -346,6 +354,7 @@ export function renderReceiptEmail(doc: SaleDocument, locale: EmailLocale, extra
       "",
       `${posT(locale, "receipt_track")}: ${doc.tracking_url}`,
       ...(showRx ? rxTextLines(orderLike, extras.prescriptions ?? {}, locale) : []),
+      ...(warrantyNote ? ["", warrantyNote] : []),
       ...(doc.store.receipt_note ? ["", doc.store.receipt_note] : []),
       ...(detailed ? [] : ["", posT(locale, "receipt_no_rx")]),
       ...(showRx ? ["", posT(locale, "receipt_keep_rx")] : []),

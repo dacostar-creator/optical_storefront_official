@@ -36,6 +36,8 @@ export interface DvSale {
   total_cents: number;
   list_cents: number | null;
   discount_cents: number;
+  /** F24 · the frame warranty inside `list_cents` / `total_cents` (cents, no tax): not part of what a discount is measured on. Absent = 0. */
+  warranty_cents?: number;
   discount_pct: number;
   voided_at: string | null;
   void_reason: string | null;
@@ -126,7 +128,9 @@ type Acc = DvTotals & { pct_sum: number };
 const emptyAcc = (): Acc => ({ ...emptyTotals(), pct_sum: 0 });
 
 /** Precio de lista de una venta: el guardado o, sin él, total + descuento. */
-export const listOf = (s: Pick<DvSale, "list_cents" | "total_cents" | "discount_cents">): number => (s.list_cents && s.list_cents > 0 ? s.list_cents : s.total_cents + s.discount_cents);
+/** F24: without the frame warranty — «el 10 % de descuento sigue siendo 10 %»: the % is of frame + lenses. */
+export const listOf = (s: Pick<DvSale, "list_cents" | "total_cents" | "discount_cents"> & { warranty_cents?: number }): number =>
+  (s.list_cents && s.list_cents > 0 ? s.list_cents : s.total_cents + s.discount_cents) - Math.max(0, s.warranty_cents ?? 0);
 
 function add(a: Acc, s: DvSale): void {
   if (s.deleted_at) {

@@ -35,7 +35,10 @@ import { useStoreFilter } from "./StoreFilter.jsx";
 import DataTable from "./DataTable.jsx";
 import { Drawer, ErrorState, FormRow, PageHeader, Section } from "./ui/index.js";
 import { DESIGNS, MATERIALS, PHOTO, AR_OPTIONS, L } from "../data/lensPricing.js";
+import { ageOrMissing, birthWithAge, patientAge } from "./pos/age.js";
+import { warrantyDate } from "./pos/warranty.js";
 import "./patients.css";
+import "./f24-ticket-age-warranty.css";
 
 const SORTS = ["recent", "total", "purchases", "avg"];
 const TIERS = ["vip", "returning", "new"];
@@ -113,6 +116,8 @@ function PatientFile({ id, stores, openSale, onBack }) {
           <div className="pt-who-sub">
             <TierBadge tier={s.tier} lapsed={s.lapsed} examOverdue={Boolean(file.exam?.overdue)} t={t} />
             {c.since && <span>{t("adm.pt.since", { date: shortDate(c.since, lang) })}</span>}
+            {/* F24: la edad SIEMPRE a la vista en el resumen del paciente (dueño, 20-dic-2026). */}
+            <span className={`f24-age ${patientAge(c.birth_date) === null ? "missing" : ""}`} data-testid="patient-age" title={t("adm.f24.pt.ageLabel")}>{ageOrMissing(t, c.birth_date)}</span>
           </div>
         </div>
       </div>
@@ -130,7 +135,7 @@ function PatientFile({ id, stores, openSale, onBack }) {
           <div><dt>{t("adm.pt.f.name")}</dt><dd>{nameOf(c) || "—"}</dd></div>
           <div><dt>{t("adm.pt.f.phone")}</dt><dd>{c.phone ? <a href={`tel:${c.phone}`}>{c.phone}</a> : "—"}</dd></div>
           <div><dt>{t("adm.pt.f.email")}</dt><dd>{c.email ? <a href={`mailto:${c.email}`}>{c.email}</a> : "—"}</dd></div>
-          <div><dt>{t("adm.pt.f.birth")}</dt><dd>{c.birth_date ? shortDate(`${c.birth_date}T12:00:00Z`, lang) : "—"}</dd></div>
+          <div><dt>{t("adm.pt.f.birth")}</dt><dd data-testid="patient-birth">{c.birth_date ? birthWithAge(t, c.birth_date, (b) => warrantyDate(b, lang)) : t("adm.f24.pt.ageMissing")}</dd></div>
           <div className="wide"><dt>{t("adm.pt.f.address")}</dt><dd>{c.address ? [c.address.address_1, c.address.city, [c.address.province, c.address.postal_code].filter(Boolean).join(" ")].filter(Boolean).join(", ") : "—"}</dd></div>
           <div><dt>{t("adm.pt.f.mainStore")}</dt><dd>{main ? `${main.code} · ${main.name}` : s.stores.some((x) => x.channel === "web") ? t("adm.pt.online") : "—"}</dd></div>
           <div><dt>{t("adm.pt.f.account")}</dt><dd>{t(c.has_account ? "adm.pt.f.accountYes" : "adm.pt.f.accountNo")}</dd></div>
@@ -298,6 +303,8 @@ export default function Patients({ me, openSale, params = {} }) {
   const cols = useMemo(() => [
     { key: "name", header: t("adm.pt.f.name"), level: 1, get: (p) => nameOf(p) || p.email || "", render: (p) => (
       <span className="pt-cell-who"><b>{nameOf(p) || p.email || t("adm.pt.noName")}</b><small className="muted">{[p.phone, p.email].filter(Boolean).join(" · ")}</small></span>) },
+    // F24: la edad en la lista. Si el servidor no manda la fecha de nacimiento en la lista, la columna queda en «—» (la ficha la completa).
+    { key: "age", header: t("adm.f24.pt.ageCol"), level: 2, type: "int", get: (p) => (p.birth_date === undefined ? null : patientAge(p.birth_date)), render: (p) => (p.birth_date === undefined ? "—" : <span className={`f24-age ${patientAge(p.birth_date) === null ? "missing" : ""}`}>{ageOrMissing(t, p.birth_date)}</span>) },
     { key: "total_cents", header: t("adm.pt.totalSpent"), level: 2, type: "money", get: (p) => (Number(p.total_cents) || 0) / 100, render: (p) => <b>{m(p.total_cents)}</b> },
     { key: "purchases", header: t("adm.pt.purchases"), level: 3, type: "int", get: (p) => p.purchases },
     { key: "avg_cents", header: t("adm.pt.avgTicket"), level: 0, type: "money", get: (p) => (p.avg_cents == null ? null : p.avg_cents / 100), render: (p) => (p.avg_cents == null ? "—" : m(p.avg_cents)) },

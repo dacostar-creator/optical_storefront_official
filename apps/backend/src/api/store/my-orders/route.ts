@@ -1,3 +1,4 @@
+import { storedWarrantyOf } from "../../../lib/frame-warranty";
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import type { Logger } from "@medusajs/framework/types";
 import type { Knex } from "@mikro-orm/knex";
@@ -186,9 +187,16 @@ function projectItem(
       frame_price: numberOrNull(item.metadata?.["frame_price"]),
       lens_addon: numberOrNull(item.metadata?.["lens_addon"]),
       tax_amount: numberOrNull(item.metadata?.["tax_amount"]),
+      // F24: the paid frame warranty of a till sale (dollars, no tax), already inside the price: frame + lenses + warranty + tax = what was paid. null = none.
+      warranty: warrantyDollars(item.metadata?.["warranty"]),
     },
     has_prescription: Boolean(item.metadata?.["prescription_id"]),
   };
+}
+
+function warrantyDollars(raw: unknown): number | null {
+  const w = storedWarrantyOf(raw);
+  return w ? w.price_cents / 100 : null;
 }
 
 function numberOrNull(value: unknown): number | null {

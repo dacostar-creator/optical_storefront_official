@@ -17,6 +17,7 @@ import type PosModuleService from "../modules/pos/service";
 import { PRESCRIPTION_MODULE } from "../modules/prescription/index";
 import type PrescriptionModuleService from "../modules/prescription/service";
 import { recordAudit } from "./audit";
+import { localParts } from "./alerts";
 import { ensureStoreSession, recordSalePayments } from "./cash";
 import type { EstablishmentRow } from "./establishments";
 import { frameBrand, loadProductMetadata, posFrameSpecs, type PosFrameSpecs } from "./frame-specs";
@@ -58,6 +59,8 @@ import { brandOf, isExposed } from "./store-assortment";
 import { absoluteImageUrl, absoluteImageUrls } from "./image-url";
 import { effectiveAssortmentRules } from "./store-assortment-data";
 import { resolveStoreSettings } from "./store-settings";
+import { getPosSettings } from "./pos-settings";
+import { discountBase, storedWarranty, warrantyFor, type QuotedWarranty } from "./frame-warranty";
 import { tenant } from "./tenant";
 import { uploadPrivateImage } from "./tryon-image";
 import { storageConfigured } from "./s3";
@@ -813,6 +816,12 @@ export interface QuotedLine {
   below_minimum: boolean;
   /** The owner's promotion on this line (lib/price-matrix.ts `promoStoreLine`); null = none. */
   promo: LinePromo | null;
+  /**
+   * F24 (lib/frame-warranty.ts): the paid frame warranty the patient asked for, or null. NOT discounted, NOT part of `frame` or
+   * `lenses`, not counted for the minimum price: `list` = frame + lenses + warranty, `unit_price` = frame + lenses after the discount
+   * + warranty + tax, and `tax_amount` includes the warranty's tax (0 unless the store declares it taxable).
+   */
+  warranty: QuotedWarranty | null;
 }
 
 export interface Quote {
@@ -826,6 +835,8 @@ export interface Quote {
   total_cents: number;
   /** Some line goes under its minimum price after the discount. */
   below_minimum: boolean;
+  /** F24: Σ of the lines' warranties, without tax; already inside `list_cents` and `total_cents`. */
+  warranty_cents: number;
 }
 
 export async function quoteSale(
@@ -859,6 +870,8 @@ export async function quoteSale(
   ]);
   const priceById = new Map(prices.map((p) => [p.product_id, p.price]));
   const caseIds = caseProductIds(rules);
+  // F24: the warranty switch / price / months are only read when a line asks for one.
+  const warrantySetting = lines.some((l) => l.warranty === true) ? (await getPosSettings(container)).frame_warranty : null;
 
   const quoted: QuotedLine[] = [];
   for (const line of lines) {
@@ -886,6 +899,7 @@ export async function quoteSale(
     let frameSource: QuotedLine["frame_source"];
     let promo: LinePromo | null;
     let min = { frame_min: null as number | null, floor_pct: null as number | null };
+    let isCase = false;
     const variant = line.variant_id ? variantById.get(line.variant_id) : undefined;
     const productId = variant?.product?.id ?? null;
     // The owner's promotion on each part of this line in this store (store_item_discount).
@@ -918,6 +932,7 @@ export async function quoteSale(
       const base = priceById.get(productId);
       if (base == null) throw new PosError("no_price");
       const scope = caseIds.has(productId) || metadataSaysCase(metadata.get(productId)) ? "case" : "frame";
+      isCase = scope === "case";
       const sp = promoStoreLine(rules, { establishmentId, scope, target: productId, brand: brandSlug, base, lens: lensParts }, pcts);
       listFrame = sp.frame;
       listLenses = sp.lenses;
@@ -926,8 +941,14 @@ export async function quoteSale(
       min = lineMinimum(rules, { establishmentId, scope, target: productId });
     }
 
-    const list = dollars(cents(listFrame) + cents(listLenses));
+    // The list of frame + lenses: the minimum price and the seller's discount work on this, never on the warranty.
+    const listGoods = dollars(cents(listFrame) + cents(listLenses));
     const d = discountLine({ frame: listFrame, lenses: listLenses }, discountPct);
+    // F24: the frame warranty, if asked for: a flat extra, no discount, no promotion (lib/frame-warranty.ts).
+    const verdict = warrantyFor({ kind: line.kind, wants: line.warranty === true, isCase }, warrantySetting ?? { enabled: true, price_cents: 0, months: 0, taxable: false, text: { es: "", en: "" } }, settings.frame_tax_rate);
+    if (!verdict.ok) throw new PosError(verdict.reason);
+    const warranty = verdict.warranty;
+    const list = dollars(cents(listGoods) + (warranty?.price_cents ?? 0));
     // Sales tax only on a frame sold without lenses: prescription lenses are a
     // medical product (same rule as the web's configured-line route).
     let tax_rate = 0;
@@ -935,6 +956,11 @@ export async function quoteSale(
     if (line.kind !== "own_frame" && line.selection.design_code === "frame-only" && settings.frame_tax_rate > 0) {
       tax_rate = settings.frame_tax_rate;
       tax_amount = dollars(cents(d.total * tax_rate));
+    }
+    // The warranty's own tax (0 unless taxable) is part of the line's tax.
+    if (warranty && warranty.tax_cents > 0) {
+      tax_rate = settings.frame_tax_rate;
+      tax_amount = dollars(cents(tax_amount) + warranty.tax_cents);
     }
     const md = productId ? metadata.get(productId) ?? {} : {};
     const eye = Number(md["eye_size"]);
@@ -958,10 +984,11 @@ export async function quoteSale(
       lenses: d.lenses,
       tax_amount,
       tax_rate,
-      unit_price: dollars(cents(d.total) + cents(tax_amount)),
+      unit_price: dollars(cents(d.total) + cents(tax_amount) + (warranty?.price_cents ?? 0)),
       frame_source: frameSource,
-      below_minimum: discountPct > 0 && belowMinimum(min, { list, frame: d.frame, total: d.total }),
+      below_minimum: discountPct > 0 && belowMinimum(min, { list: listGoods, frame: d.frame, total: d.total }),
       promo,
+      warranty,
     });
   }
 
@@ -977,6 +1004,7 @@ export async function quoteSale(
     total: dollars(total_cents),
     total_cents,
     below_minimum: quoted.some((l) => l.below_minimum),
+    warranty_cents: quoted.reduce((s, l) => s + (l.warranty?.price_cents ?? 0), 0),
   };
 }
 
@@ -1092,9 +1120,10 @@ export async function createApproval(
     discount_pct: input.quote.discount_pct,
     limit_pct: input.limitPct,
     below_minimum: input.quote.below_minimum,
-    list_cents: input.quote.list_cents,
-    total_cents: input.quote.total_cents,
-    lines: input.quote.lines.map((l) => ({ title: l.title, list: l.list })) as unknown as Record<string, unknown>,
+    // F24: the approver sees the discount on frame + lenses; the frame warranty is not part of it (discountBase).
+    list_cents: discountBase(input.quote).list_cents,
+    total_cents: discountBase(input.quote).total_cents,
+    lines: input.quote.lines.map((l) => ({ title: l.title, list: dollars(cents(l.list) - (l.warranty?.price_cents ?? 0)) })) as unknown as Record<string, unknown>,
     reason: input.reason,
     expires_at: new Date(Date.now() + APPROVAL_TTL_HOURS * 3600 * 1000),
   });
@@ -1104,7 +1133,7 @@ export async function createApproval(
     entity: "discount_approval",
     entityId: created.id,
     establishmentId: input.store.id,
-    after: { pct: input.quote.discount_pct, limit_pct: input.limitPct, below_minimum: input.quote.below_minimum, list_cents: input.quote.list_cents, total_cents: input.quote.total_cents },
+    after: { pct: input.quote.discount_pct, limit_pct: input.limitPct, below_minimum: input.quote.below_minimum, list_cents: discountBase(input.quote).list_cents, total_cents: discountBase(input.quote).total_cents },
   });
   return toApproval(created as unknown as Record<string, unknown>);
 }
@@ -1235,7 +1264,7 @@ function assertApprovalFits(a: ApprovalRow | null, store: EstablishmentRow, quot
   if (!a) throw new PosError("approval_required", 409);
   if (a.status !== "approved") throw new PosError(`approval_${a.status}`, 409);
   if (a.establishment_id !== store.id) throw new PosError("approval_mismatch", 409);
-  if (cents(a.list) !== quote.list_cents || a.discount_pct !== quote.discount_pct) throw new PosError("approval_mismatch", 409);
+  if (cents(a.list) !== discountBase(quote).list_cents || a.discount_pct !== quote.discount_pct) throw new PosError("approval_mismatch", 409);
 }
 
 // ---------------------------------------------------------------------------
@@ -1578,6 +1607,8 @@ async function placeOrderAndSale(container: MedusaContainer, input: CreateSaleIn
       },
       items: quote.lines.map((l, i) => {
         const withRx = l.selection.design_code !== "frame-only";
+        // F24: the warranty on the line, with the day it starts (the sale's day in the store's zone, the chosen day of a backdated sale) and the day it ends.
+        const warranty = storedWarranty(l.warranty, localParts(input.backdate?.soldAt ?? new Date(), tenant().timezone).date);
         const metadata = {
           kind: l.kind === "own_frame" ? "own-frame" : l.kind === "store_frame" ? "store-frame" : "configured-frame",
           channel: "pos",
@@ -1595,6 +1626,8 @@ async function placeOrderAndSale(container: MedusaContainer, input: CreateSaleIn
           tax_rate: l.tax_rate,
           price_pretax: dollars(cents(l.frame) + cents(l.lenses)),
           frame_source: l.frame_source,
+          // F24 (lib/frame-warranty.ts): INSIDE list_price, tax_amount and unit_price; frame_price and lens_addon stay as they were. Absent = none.
+          ...(warranty ? { warranty } : {}),
           // The owner's per-article promotion (null = none): `list_price` above is
           // already the reduced price; this keeps what it was before and by how much.
           promo: l.promo,
@@ -1665,6 +1698,7 @@ async function placeOrderAndSale(container: MedusaContainer, input: CreateSaleIn
     idempotency_key: input.idempotencyKey,
     list_cents: quote.list_cents,
     discount_cents: quote.discount_cents,
+    warranty_cents: quote.warranty_cents ?? 0,
     discount_pct: quote.discount_pct,
     discount_approval_id: approval?.id ?? null,
     total_cents: quote.total_cents,

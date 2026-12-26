@@ -66,8 +66,9 @@ import "./promotions.css";
 import {
   EMPTY_CUSTOMER, EMPTY_OWN, EMPTY_PAYMENT, EMPTY_WORN_FRAME, OWN_SIZE, QUOTE_FROM, RX_FROM, STEPS,
   emailKey, finishFor, isMulti, maxPower, num, ownSizeBad, ownTitle, phoneComplete, phoneKey,
-  read, rxFilled, storeCostBad, storePriceBad, withSuggestedAmounts, write,
+  read, rxFilled, saleNeedsBirth, storeCostBad, storePriceBad, withSuggestedAmounts, write,
 } from "./pos/posSaleRules.js";
+import { warrantyEligible, warrantySetting } from "./pos/warranty.js";
 import { useKeyboardInset } from "./pos/useKeyboardInset.js";
 import { effectiveRxUse, rxUseSetting, wantsMultifocalLens } from "./pos/rxUse.js";
 import PosHead from "./pos/PosHead.jsx";
@@ -402,7 +403,7 @@ export default function PosSale({ me, params = null, go = null }) {
     }
   };
 
-  const apiLines = () => lines.map((l) => ({ kind: l.kind, variant_id: l.variant_id, selection: l.selection, description: l.description || null, photo: l.photo || null, ...(l.kind === "own_frame" ? { own_frame: l.own_frame || null } : {}), ...(l.kind === "store_frame" ? { store_frame: { ...(l.own_frame || {}), price: l.store_price, cost: l.store_cost } } : {}) }));
+  const apiLines = () => lines.map((l) => ({ kind: l.kind, variant_id: l.variant_id, selection: l.selection, description: l.description || null, photo: l.photo || null, ...(l.kind === "own_frame" ? { own_frame: l.own_frame || null } : {}), ...(l.kind === "store_frame" ? { store_frame: { ...(l.own_frame || {}), price: l.store_price, cost: l.store_cost } } : {}), ...(l.warranty && warrantyEligible(l) ? { warranty: true } : {}) }));
   const wornBody = () => (wears && !noRx ? {
     rx: toRx(rxWorn),
     worn_source: worn.source,
@@ -448,6 +449,8 @@ export default function PosSale({ me, params = null, go = null }) {
         .catch((err) => {
           if (seq !== quoteSeq.current) return; // respuesta vieja: ya hay otra en camino
           setQStatus("error");
+          // F24: si el servidor ya no admite la garantía (la tienda la apagó, o la línea no puede llevarla) se quita de las líneas: nunca se queda pegada.
+          if (/adm\.err\.pos\.warranty_(disabled|not_allowed)$/.test(err.message)) setLines((ls) => (ls.some((l) => l.warranty) ? ls.map((l) => (l.warranty ? { ...l, warranty: false } : l)) : ls));
           // Se avisa donde el precio es lo que se mira (Lentes en adelante) y una sola vez por motivo:
           // en Montura una línea a medio elegir todavía no es un error de nadie.
           if (step >= RX_FROM && quoteErr.current !== err.message) toast({ tone: "error", title: t(err.message) });
@@ -512,6 +515,9 @@ export default function PosSale({ me, params = null, go = null }) {
   // más abajo dejaba `m` en zona muerta temporal y la pantalla entera
   // reventaba (ReferenceError) justo al elegir el color de la montura.
   const m = (v) => money(v, "usd", lang);
+  // F24 «Garantía de montura»: el ajuste del servidor (null = servidor anterior a F24: no se ofrece nada). Apagada por omisión en cada línea.
+  const warrantyCfg = warrantySetting(ctx?.frame_warranty);
+  const setWarranty = (key, on) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, warranty: Boolean(on) } : l)));
   // La montura que se está vendiendo, siempre a la vista en los pasos siguientes.
   const frameCards = lines.filter((l) => l.kind === "frame").map((l) => <PosFrameCard key={l.key} frame={l} money={m} compact />);
   const wornSummary = wornReady ? `${t("adm.pos.rx.od")} ${fmtEye(rxWorn.od)} · ${t("adm.pos.rx.os")} ${fmtEye(rxWorn.os)}` : t("adm.pos.worn.missing");
@@ -520,7 +526,9 @@ export default function PosSale({ me, params = null, go = null }) {
   const hasEmail = Boolean(customer.email.trim());
   // Lo que está MAL escrito (o el correo de la tienda online): eso sí hay que corregirlo. Lo que está
   // VACÍO (nombre, apellido, teléfono, dirección de envío) se avisa y la venta se registra igual.
-  const custProblems = customerProblems(customer, { requireEmail, lenient: true });
+  // F24: la fecha de nacimiento es obligatoria cuando la venta lleva lentes (el laboratorista decide según la edad del paciente).
+  const needsBirth = saleNeedsBirth(lines);
+  const custProblems = customerProblems(customer, { requireEmail, lenient: true, requireBirth: needsBirth });
   const needsLensRx = lines.some((l) => l.selection.design_code !== "frame-only");
   const multiSold = lines.some((l) => { const d = catalog.DESIGNS.find((x) => x.id === l.selection.design_code); return d && d.cat !== "sv"; });
   // Solo falta la altura de montaje (progresivo/bifocal): se avisa; el resto de errores de la receta se corrige.
@@ -538,7 +546,8 @@ export default function PosSale({ me, params = null, go = null }) {
     let hard = null;
     switch (name) {
       case "customer": {
-        if (Object.keys(custProblems).length) hard = { key: "custBad", focus: true };
+        if (custProblems.birth_date === "val.birthLens" && Object.keys(custProblems).length === 1) hard = { key: "birthNeeded", focus: true };
+        else if (Object.keys(custProblems).length) hard = { key: "custBad", focus: true };
         else if (!customer.first_name.trim() && !customer.phone.trim()) hard = { key: "identity", focus: true };
         for (const k of ["first_name", "last_name", "phone"]) if (!String(customer[k] || "").trim()) soft.push(W(`miss.${k}`));
         if (wears === null) soft.push(W("worn.unanswered"));
@@ -555,6 +564,8 @@ export default function PosSale({ me, params = null, go = null }) {
         break;
       case "lenses":
         if (!lines.every((l) => l.selection.design_code === "frame-only" || l.selection.material_code)) hard = { key: "noMaterial" };
+        // F24: con lentes en la venta, el nacimiento del paciente ya es obligatorio: se avisa aquí y se lleva al paso Paciente.
+        else if (needsBirth && !String(customer.birth_date || "").trim()) hard = { key: "birthNeeded", goto: "customer", focus: true };
         else if (!pendingRx && !noRx && multiSold && num(rxNew.seg_height) === null) soft.push(W("rx.seg"));
         break;
       case "price":
@@ -639,7 +650,8 @@ export default function PosSale({ me, params = null, go = null }) {
       }
       const solved = await explainHard(hard);
       if (!solved) {
-        if (hard.focus) requestAnimationFrame(() => document.querySelector('.pos-card [aria-invalid="true"], .pos-card input[name="first_name"]')?.focus());
+        if (hard.goto) { setStep(STEPS.indexOf(hard.goto)); setShowCustErrors(true); }
+        if (hard.focus) setTimeout(() => document.querySelector('.pos-card [aria-invalid="true"], .pos-card input[name="first_name"]')?.focus(), hard.goto ? 120 : 0);
         return;
       }
     }
@@ -680,8 +692,9 @@ export default function PosSale({ me, params = null, go = null }) {
       const { hard } = stepIssues(n);
       if (!hard) continue;
       if (n !== stepName) setStep(STEPS.indexOf(n));
+      if (hard.focus) setShowCustErrors(true);
       const solved = await explainHard(hard);
-      if (!solved) return;
+      if (!solved) { if (hard.focus) setTimeout(() => document.querySelector('.pos-card [aria-invalid="true"]')?.focus(), 120); return; }
     }
     const pending = allSoft();
     if (pending.length) {
@@ -751,6 +764,7 @@ export default function PosSale({ me, params = null, go = null }) {
           .catch(() => { setWearSaved("failed"); toast({ tone: "error", title: t("adm.wear.saleNoPhoto") }); });
       }
     } catch (err) {
+      if (/adm\.err\.pos\.warranty_(disabled|not_allowed)$/.test(err.message)) setLines((ls) => ls.map((l) => (l.warranty ? { ...l, warranty: false } : l)));
       toast({ tone: "error", title: t(err.message) });
     } finally { setBusy(false); }
   };
@@ -801,7 +815,7 @@ export default function PosSale({ me, params = null, go = null }) {
 
       <div className={`adm-card pos-card ${frameListOpen ? "ac-open" : ""}`}>
         {stepName === "customer" && (
-          <StepCustomer custQ={custQ} setCustQ={setCustQ} custHits={custHits} pickCustomer={pickCustomer} customerId={customerId} dupNotices={dupNotices} dup={dup} dismissDup={dismissDup} customer={customer} setCustomer={setCustomer} setC={setC} custField={custField} requireEmail={requireEmail} custInfo={custInfo} m={m} newCustomer={newCustomer} addressRef={addressRef} wears={wears} setWears={setWears} showCustErrors={showCustErrors} rxWorn={rxWorn} setRxWorn={setRxWorn} wornCheck={wornCheck} worn={worn} setWorn={setWorn} wornFrame={wornFrame} setWornFrame={setWornFrame} />
+          <StepCustomer custQ={custQ} setCustQ={setCustQ} custHits={custHits} pickCustomer={pickCustomer} customerId={customerId} dupNotices={dupNotices} dup={dup} dismissDup={dismissDup} customer={customer} setCustomer={setCustomer} setC={setC} custField={custField} requireEmail={requireEmail} needsBirth={needsBirth} custInfo={custInfo} m={m} newCustomer={newCustomer} addressRef={addressRef} wears={wears} setWears={setWears} showCustErrors={showCustErrors} rxWorn={rxWorn} setRxWorn={setRxWorn} wornCheck={wornCheck} worn={worn} setWorn={setWorn} wornFrame={wornFrame} setWornFrame={setWornFrame} />
         )}
 
         {stepName === "frame" && (
@@ -817,7 +831,7 @@ export default function PosSale({ me, params = null, go = null }) {
         )}
 
         {stepName === "price" && (
-          <StepPrice frameCards={frameCards} q={q} qStatus={qStatus} store={store} promoId={promoId} setPromoId={setPromoId} promoRef={promoRef} setPromoRef={setPromoRef} promo={promo} promoWaitsRef={promoWaitsRef} custInfo={custInfo} discount={discount} setDiscount={setDiscount} ctx={ctx} m={m} busy={busy} askApproval={askApproval} approval={approval} reason={reason} setReason={setReason} />
+          <StepPrice lines={lines} warranty={warrantyCfg} onWarranty={setWarranty} frameCards={frameCards} q={q} qStatus={qStatus} store={store} promoId={promoId} setPromoId={setPromoId} promoRef={promoRef} setPromoRef={setPromoRef} promo={promo} promoWaitsRef={promoWaitsRef} custInfo={custInfo} discount={discount} setDiscount={setDiscount} ctx={ctx} m={m} busy={busy} askApproval={askApproval} approval={approval} reason={reason} setReason={setReason} />
         )}
 
         {stepName === "payment" && q && (
