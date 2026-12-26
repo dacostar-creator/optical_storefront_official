@@ -171,7 +171,7 @@ await wait(800); await shot("D-7-hecha");
 // ───── Venta E: avisos (datos que faltan), graduación pendiente, descuento que pide aprobación y registro con datos pendientes ─────
 await resetSale("E");
 await advance("E-1-vacio"); mark(`E: paso ${await stepOn()}`);
-await fill("input[name=first_name]", "Pedro"); await advance("E-1"); mark(`E: paso ${await stepOn()}`);
+await fill("input[name=first_name]", "Pedro"); await page.locator("input[type=date]").first().fill("1985-03-14"); /* F24: con lentes la fecha de nacimiento es obligatoria; teléfono, apellido y correo siguen faltando */ await advance("E-1"); mark(`E: paso ${await stepOn()}`);
 await frameCatalog("DC25", 0); await advance("E-2"); mark(`E: paso ${await stepOn()}`);
 await advance("E-3"); mark(`E: paso ${await stepOn()}`); await shot("E-4-lentes");
 await advance("E-4"); mark(`E: paso ${await stepOn()}`);

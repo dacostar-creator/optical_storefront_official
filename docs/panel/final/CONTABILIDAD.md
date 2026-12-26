@@ -197,3 +197,6 @@ Lo escribe el servidor (`SPEC-F19` §S7) y el panel solo lo pinta (`src/admin/Af
 - Nunca se muestra `contribution_before_rules` ni `result_before_rules`.
 - Aviso de salarios: `salaries.registered:false` del agregado significa «alguna tienda sin sueldos»; el detalle (tiendas y meses) sale de `by_store`.
 - Regla de pantalla: `registered:false` NO significa «cero sueldos». Si el total de salarios es mayor que cero, los sueldos registrados se listan y se restan como siempre, y el aviso nombra sólo las tiendas donde faltan; «no hay salarios / no se descuenta ningún sueldo» sólo se escribe cuando el importe de salarios es cero.
+
+## 16. F24 (20-dic-2026): garantías de montura
+La garantía de montura se cuenta como venta del mes en que se vende. Si el contador decide diferirla, es decisión suya; en el sistema NO se difiere nada. Va dentro del bruto y del neto (su importe sin impuesto, costo 0); si la garantía lleva impuesto propio (Configuración → Garantía de montura → «Lleva impuesto propio»), ese impuesto se suma al de la venta. En el Vector fiscal aparece como el renglón «Garantías de montura» de Entradas (los renglones por canal la restan para que la suma siga dando el bruto al centavo); en «Ventas una a una» hay una columna «Garantías». El descuento se mide solo sobre montura + lentes.

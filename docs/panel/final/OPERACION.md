@@ -85,3 +85,12 @@ No se hace desde aquí: el programa prohíbe git. El panel se publica con el flu
 ## 6. En el mostrador: «solo para lejos / solo para cerca» (F17)
 
 Si el cliente trae receta multifocal pero quiere lentes solo para ver de lejos o solo para leer: en el paso Receta se escribe la receta completa como siempre y, debajo, se marca «Solo para lejos» o «Solo para cerca». La pantalla enseña la graduación que se va a fabricar; en el paso Lentes solo salen lentes de visión sencilla. La ficha de laboratorio sale con el rótulo grande «LENTES SOLO PARA LEJOS/CERCA» y la graduación a fabricar primero; el recibo del cliente lleva el rótulo, sin cifras de receta. Si se cambia de opinión después de elegir lentes, se vuelve al paso Receta, se cambia la opción y se elige otra vez el lente (el panel no lo sustituye solo). El dueño puede apagar esto en Punto de venta · Límites y recargos · «Uso de la receta».
+
+## 7. Garantía de montura, edad y color en los tickets (F24)
+- **Prender, apagar o cambiar el precio de la garantía:** Configuración → Punto de venta → pestaña «Límites y recargos» → tarjeta «Garantía de montura» (dueño y superadmin). Precio de fábrica $30.00 por 12 meses, sin impuesto propio; los textos de la letra pequeña se editan en español e inglés con vista previa.
+- **En el mostrador:** en el paso Precio, el interruptor «Garantía de 12 meses para la montura» viene apagado; se enciende solo si el cliente la paga. No aparece con montura propia. La garantía no lleva descuento.
+- **Fecha de nacimiento:** con lentes es obligatoria (el laboratorista decide según la edad). Sin ella la venta no avanza al precio.
+- **Edad en el ticket:** la ficha de laboratorio siempre trae la edad en un recuadro grande; «Edad: no registrada» (recuadro rojo discontinuo) significa que hay que pedir la fecha de nacimiento al paciente.
+- **Color en el ticket:** la franja de arriba es el color de la tienda que lo emite; sirve para reconocerlo al archivarlo. Si una tienda no tiene color, la franja es negra. Se imprime el color siempre, también en el rollo térmico de 80 mm: una térmica monocromática lo muestra en tonos de gris o negro (el código, en su placa blanca, se lee igual); una impresora a color o el PDF muestran el color real.
+- **Si el color no sale:** en el cuadro de impresión del navegador, activar «Gráficos de fondo»; aun apagado, el borde de la franja conserva el color.
+- **Contabilidad:** la garantía de montura cuenta como venta del mes en que se vende. Si el contador decide diferirla, es decisión suya; en el sistema NO se difiere nada.

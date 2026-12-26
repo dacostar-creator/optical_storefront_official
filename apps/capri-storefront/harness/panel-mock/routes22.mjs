@@ -15,6 +15,7 @@
 //   · s22.mode.fail                        500 · s22.mode.raw = <objeto>  respuesta tal cual (p. ej. el ejemplo real del informe)
 //   · s22.log                              cada lectura (consulta)
 import { breakdownOf, STORES } from "./routes21.mjs";
+import { withWarranty } from "./routes24.mjs"; // F24: con s24.on el desglose trae garantías (sales.warranty, filas y by_channel); apagado no cambia nada
 
 const j = (b, s = 200) => ({ status: s, contentType: "application/json", body: JSON.stringify(b) });
 export const s22 = { mode: { on: process.env.MOCK_F22 === "1", server: "new" }, log: [] };
@@ -51,7 +52,7 @@ function agingAgg(rows) {
 function build(q) {
   const m = s22.mode;
   const store = q.store && q.store !== "all" ? q.store : null;
-  const B = breakdownOf({ ...(q.month ? { month: q.month } : { from: q.from, to: q.to }), ...(store ? { store } : {}) });
+  const B = withWarranty(breakdownOf({ ...(q.month ? { month: q.month } : { from: q.from, to: q.to }), ...(store ? { store } : {}) }));
   const wf0 = B.waterfall;
   const months = B.period.months;
   const skin = m.optic === "b" ? OPTIC_B : null;
@@ -84,18 +85,23 @@ function build(q) {
   const split = m.channelSplit !== false && by !== null;
   const inRows = [];
   const shipTotal = c(B.sales.shipping_income);
+  const warrantyTotal = c(B.sales.warranty ?? 0); // F24 (fiscal-vector.ts:277): los renglones por canal bajan la garantía; la suma sigue dando el bruto al centavo
   if (split) {
-    const rPos = mkRow("inflow.pos", "pos", "fv.inflow.pos", null, c(by.pos.gross), { sales_count: by.pos.count });
-    const rWeb = mkRow("inflow.web", "web", "fv.inflow.web", null, c(by.web.gross), { sales_count: by.web.count });
+    const rPos = mkRow("inflow.pos", "pos", "fv.inflow.pos", null, c(by.pos.gross) - c(by.pos.warranty ?? 0), { sales_count: by.pos.count });
+    const rWeb = mkRow("inflow.web", "web", "fv.inflow.web", null, c(by.web.gross) - c(by.web.warranty ?? 0), { sales_count: by.web.count });
     const rShip = mkRow("inflow.shipping", "shipping", "fv.inflow.shipping", null, c(by.pos.shipping) + c(by.web.shipping), { sales_count: null });
-    inRows.push(rPos, rWeb, rShip);
-    for (const [r, f, name] of [[rPos, by.pos, "pos"], [rWeb, by.web, "web"]]) put(r.id, "fv.f.gross_channel", [val("sales", f.count, "count"), op("gross", c(f.gross)), op("tax", c(f.tax)), op("net", c(f.net))], ref("sales", { keys: [name] }), r.amount_cents);
+    inRows.push(rPos, rWeb);
+    for (const [r, f, name] of [[rPos, by.pos, "pos"], [rWeb, by.web, "web"]]) { const w = c(f.warranty ?? 0); put(r.id, "fv.f.gross_channel", [val("sales", f.count, "count"), op("gross", c(f.gross)), op("tax", c(f.tax)), op("net", c(f.net)), ...(w ? [op("warranty", w)] : [])], ref("sales", { keys: [name] }), r.amount_cents); }
+    if (warrantyTotal) { const rWar = mkRow("inflow.warranty", "warranty", "fv.inflow.warranty", null, warrantyTotal, { sales_count: null }); inRows.push(rWar); put(rWar.id, "fv.f.warranty", [op("warranty", warrantyTotal)], ref("sales", { keys: ["warranty"] }), warrantyTotal); }
+    inRows.push(rShip);
     put(rShip.id, "fv.f.shipping", [val("sales_with_delivery", by.web.count, "count"), op("shipping", rShip.amount_cents)], ref("sales", { keys: ["shipping"] }), rShip.amount_cents);
   } else {
-    const rAll = mkRow("inflow.sales", "sales", "fv.inflow.sales", null, K.gross - shipTotal, { sales_count: B.sales.count });
+    const rAll = mkRow("inflow.sales", "sales", "fv.inflow.sales", null, K.gross - shipTotal - warrantyTotal, { sales_count: B.sales.count });
     const rShip = mkRow("inflow.shipping", "shipping", "fv.inflow.shipping", null, shipTotal, { sales_count: null });
-    inRows.push(rAll, rShip);
-    put(rAll.id, "fv.f.gross_channel", [val("sales", B.sales.count, "count"), op("gross", rAll.amount_cents), op("tax", K.tax)], ref("sales"), rAll.amount_cents);
+    inRows.push(rAll);
+    put(rAll.id, "fv.f.gross_channel", [val("sales", B.sales.count, "count"), op("gross", rAll.amount_cents + warrantyTotal), op("tax", K.tax), ...(warrantyTotal ? [op("warranty", warrantyTotal)] : [])], ref("sales"), rAll.amount_cents);
+    if (warrantyTotal) { const rWar = mkRow("inflow.warranty", "warranty", "fv.inflow.warranty", null, warrantyTotal, { sales_count: null }); inRows.push(rWar); put(rWar.id, "fv.f.warranty", [op("warranty", warrantyTotal)], ref("sales", { keys: ["warranty"] }), warrantyTotal); }
+    inRows.push(rShip);
     put(rShip.id, "fv.f.shipping", [op("shipping", shipTotal)], ref("sales", { keys: ["shipping"] }), shipTotal);
   }
   const inTotal = sum(inRows.map((r) => r.amount_cents));

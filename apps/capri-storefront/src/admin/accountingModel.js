@@ -310,6 +310,7 @@ export function salesRows(b, tx) {
   const bc = s.by_channel && !Array.isArray(s.by_channel) ? s.by_channel : null; // { pos, web } (SaleFigures)
   const channels = bc && bc.pos?.count && bc.web?.count ? [{ channel: "pos", net: bc.pos.net, count: bc.pos.count }, { channel: "web", net: bc.web.net, count: bc.web.count }] : (s.web_net > 0 ? [{ channel: "pos", net: s.pos_net, count: null }, { channel: "web", net: s.web_net, count: null }] : []);
   for (const c of channels) rows.push(row(`channel:${c.channel}`, "info", t(c.channel === "web" ? "adm.brk.sales.web" : "adm.brk.sales.pos"), c.net, { src: c.count != null ? t("adm.f21.sales.count", { n: c.count }) : null }));
+  if (Number(s.warranty) > 0) rows.push(row("warranty", "info", t("adm.f24.acc.warranty"), s.warranty, { src: t("adm.f24.acc.warrantySrc") }));
   if (s.shipping_income > 0) rows.push(row("shipping", "info", t("adm.brk.sales.shipping"), s.shipping_income, { src: t("adm.brk.sales.shippingSrc"), sign: "+ " }));
   if (s.taxable_net !== undefined) rows.push(row("taxable", "info", t("adm.brk.sales.taxable"), s.taxable_net, { src: t("adm.brk.sales.taxableSrc") }));
   if (s.exempt_net !== undefined) rows.push(row("exempt", "info", t("adm.brk.sales.exempt"), s.exempt_net, { src: t("adm.brk.sales.exemptSrc") }));
@@ -764,7 +765,9 @@ export function ordersView(b, offset = 0, pageSize = ORDERS_PAGE) {
   const o = b?.sales?.orders;
   if (!o || !Array.isArray(o.rows)) return null;
   const rows = o.rows.map((r, i) => ({ ...r, id: r.id ?? `${r.number ?? "s"}:${i}` })); // el servidor no manda id: la fila es su número
-  const cols = ["gross", "shipping", "tax", "net", "cogs"];
+  // F24: la columna «Garantías» (dentro de bruto y neto, sin impuesto) solo sale si alguna venta del período la trae.
+  const hasWarr = rows.some((r) => cents(r.warranty ?? 0) !== 0) || cents(o.totals?.warranty ?? 0) !== 0;
+  const cols = hasWarr ? ["gross", "shipping", "tax", "net", "cogs", "warranty"] : ["gross", "shipping", "tax", "net", "cogs"];
   const shown = Object.fromEntries(cols.map((k) => [k, sumCents(rows.map((r) => r[k] ?? 0))]));
   const totals = o.totals ? Object.fromEntries(cols.map((k) => [k, cents(o.totals[k] ?? 0)])) : null;
   // el servidor dice cuánto no listó (`omitted`); sin él, total − listado

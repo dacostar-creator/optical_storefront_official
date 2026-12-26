@@ -13,6 +13,8 @@ import Icon from "./icons.jsx";
 import PosFramePhoto from "./PosFramePhoto.jsx";
 import { RxUseLine, WorkingRxTable } from "./pos/RxUseNote.jsx";
 import { promoOf } from "./pricing/promo.js";
+import { splitQuote } from "./pos/warranty.js";
+import { monthsText } from "./pos/WarrantyOffer.jsx";
 import "./pricing/promo.css";
 
 const EYE_FIELDS = ["sph", "cyl", "axis", "add", "prism"];
@@ -67,6 +69,9 @@ export function PosRunningTotal({ quote, status, lines, catalog, money, beforeLe
       framePrice: own ? null : ql ? money(ql.frame) : dash,
       lens: beforeLenses ? t("adm.pos.flow.lensesLater") : d.lens,
       lensPrice: beforeLenses || d.frameOnly ? null : ql ? money(ql.lenses) : dash,
+      // F24: la garantía de montura, como renglón propio (no cambia el precio de la montura ni el de los lentes)
+      warrantyPrice: ql?.warranty ? money(ql.warranty.price_cents / 100) : null,
+      warrantyMonths: ql?.warranty ? ql.warranty.months : null,
       treatments: d.treatments,
       frameOnly: beforeLenses || d.frameOnly,
     };
@@ -81,6 +86,7 @@ export function PosRunningTotal({ quote, status, lines, catalog, money, beforeLe
             <span key={r.key} className="pos-run-brief-line">
               {r.framePrice !== null && <span>{t("adm.pos.sum.frame")} <b>{r.framePrice}</b></span>}
               {r.lensPrice !== null && <span>{t("adm.pos.sum.lenses")} <b>{r.lensPrice}</b></span>}
+              {r.warrantyPrice !== null && <span className="pos-run-warr">{t("adm.f24.pos.warrantyShort")} <b>{r.warrantyPrice}</b></span>}
             </span>
           ))}
         </span>
@@ -96,14 +102,16 @@ export function PosRunningTotal({ quote, status, lines, catalog, money, beforeLe
             <dl key={r.key} className="pos-run-rows">
               <dt>{t("adm.pos.sum.frame")}</dt><dd><span>{r.frameName}</span>{r.framePrice !== null && <b>{r.framePrice}</b>}</dd>
               <dt>{t("adm.pos.sum.lenses")}</dt><dd><span>{r.lens}</span>{r.lensPrice !== null && <b>{r.lensPrice}</b>}</dd>
+              {r.warrantyPrice !== null && <><dt>{t("adm.f24.pos.warrantyShort")}</dt><dd className="pos-run-warr"><span>{monthsText(t, "adm.f24.pos.warrantyMonths", r.warrantyMonths)}</span><b>{r.warrantyPrice}</b></dd></>}
               {!r.frameOnly && (
                 <><dt>{t("adm.pos.flow.treatments")}</dt><dd><span>{r.treatments.length ? r.treatments.join(" · ") : t("adm.pos.lens.none")}</span>{r.treatments.length > 0 && <small className="muted">{t("adm.pos.flow.inLenses")}</small>}</dd></>
               )}
             </dl>
           ))}
           <dl className="pos-run-rows pos-run-sum">
-            <dt>{t("adm.pos.flow.subtotal")}</dt><dd><b>{quote ? money(quote.list_cents / 100) : dash}</b></dd>
+            <dt>{t("adm.pos.flow.subtotal")}</dt><dd><b>{quote ? money(splitQuote(quote).listWithoutCents / 100) : dash}</b></dd>
             {quote?.discount_cents > 0 && <><dt>{t("adm.pos.price.discountAmt", { n: quote.discount_pct })}</dt><dd><b>−{money(quote.discount_cents / 100)}</b></dd></>}
+            {quote && splitQuote(quote).warrantyCents > 0 && <><dt>{t("adm.f24.pos.warrantyShort")}</dt><dd className="pos-run-warr"><b>+{money(splitQuote(quote).warrantyCents / 100)}</b></dd></>}
             {quote?.tax_cents > 0 && <><dt>{t("adm.pos.price.tax")}</dt><dd><b>{money(quote.tax_cents / 100)}</b></dd></>}
             <dt className="big">{t("adm.pos.price.total")}</dt><dd className="big"><b>{totalText}</b></dd>
           </dl>
@@ -172,7 +180,7 @@ export default function PosSaleSummary({ customer, customerId, quote, lines, cat
                     {/* Fotocromático = marca con color: lo primero que se ve (dueño, 15-nov-2026). */}
                     {l.selection?.photo_code && <span className="pos-photo-flag">{t("adm.pos.lens.photoOn")}</span>}
                     <small className="muted">
-                      {[!own && `${t("adm.pos.sum.frame")} ${money(l.frame)}`, l.lenses > 0 && `${t("adm.pos.sum.lenses")} ${money(l.lenses)}`, l.tax_amount > 0 && `${t("adm.pos.price.tax")} ${money(l.tax_amount)}`].filter(Boolean).join(" · ")}
+                      {[!own && `${t("adm.pos.sum.frame")} ${money(l.frame)}`, l.lenses > 0 && `${t("adm.pos.sum.lenses")} ${money(l.lenses)}`, l.warranty && `${monthsText(t, "adm.f24.pos.warrantyRow", l.warranty.months)} ${money(l.warranty.price_cents / 100)}`, l.tax_amount > 0 && `${t("adm.pos.price.tax")} ${money(l.tax_amount)}`].filter(Boolean).join(" · ")}
                     </small>
                     {(() => {
                       // The owner's item promotion (docs/PRICE-MATRIX.md): the line is already at the discounted price.
@@ -222,8 +230,9 @@ export default function PosSaleSummary({ customer, customerId, quote, lines, cat
 
         <Part title={t("adm.pos.step.price")} icon="dollar" onEdit={() => onEdit("price")}>
           <dl className="pos-totals">
-            <dt>{t("adm.pos.price.listTotal")}</dt><dd>{money(quote.list_cents / 100)}</dd>
+            <dt>{t("adm.pos.price.listTotal")}</dt><dd>{money(splitQuote(quote).listWithoutCents / 100)}</dd>
             {quote.discount_cents > 0 && <><dt>{t("adm.pos.price.discountAmt", { n: quote.discount_pct })}</dt><dd>−{money(quote.discount_cents / 100)}</dd></>}
+            {splitQuote(quote).warrantyCents > 0 && <><dt>{monthsText(t, "adm.f24.pos.warrantyRow", splitQuote(quote).months)}</dt><dd>+{money(splitQuote(quote).warrantyCents / 100)}</dd></>}
             {quote.tax_cents > 0 && <><dt>{t("adm.pos.price.tax")}</dt><dd>{money(quote.tax_cents / 100)}</dd></>}
             <dt className="big">{t("adm.pos.price.total")}</dt><dd className="big">{money(quote.total)}</dd>
           </dl>

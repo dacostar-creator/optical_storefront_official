@@ -681,3 +681,11 @@ La ventana del Vector fiscal ahora es una franja de 5 tarjetas pulsables más ac
 - **Vector fiscal:** explicación con una sola lista; aviso de salarios con tiendas y meses; a ≤ 640 px los controles se pliegan en «Más opciones».
 - **Ventanas de detalle:** cada acordeón muestra, cerrado o abierto, su resumen (filas, Total, la mayor).
 - **Membrete de los PDF:** nombre comercial, razón social, teléfono, correo y sitio del perfil del negocio, tiendas (una línea cada una) y logo.
+
+## F24 · Color, edad y garantía (20-dic-2026)
+- **Nueva venta → Cliente:** la fecha de nacimiento muestra «obligatoria si la venta lleva lentes»; con lentes y sin fecha se vuelve a este paso con el motivo. **Precio:** interruptor de garantía por montura (apagado de fábrica), fila «Garantía de montura · 12 meses $30.00» y total de garantías aparte del descuento. **Resumen:** garantía y totales.
+- **Pacientes:** columna «Edad» en la lista; en la ficha, la edad junto al nombre y «12 mar 1979 · 47 años» (o «Edad no registrada»).
+- **Detalle de la venta:** edad junto al nombre del paciente; por línea, «Garantía vigente hasta 20 dic 2027» o «Garantía vencida el …».
+- **Configuración → Punto de venta → Límites y recargos:** tarjeta «Garantía de montura».
+- **Contabilidad / Vector fiscal:** renglón «Garantías de montura» en Entradas; columna «Garantías» en Ventas una a una.
+- **Tickets (PDF e impresión):** franja de color arriba con el código en una placa blanca; edad; garantía en letra pequeña.

@@ -19,14 +19,15 @@ import HelpTip from "../HelpTip.jsx";
 import RxForm from "../PosRx.jsx";
 import { birthMax, LIMITS, typedEmail, typedPhone, typedZip } from "../../data/fieldRules.js";
 import { ageFrom, rxFilled } from "./posSaleRules.js";
+import "../f24-ticket-age-warranty.css";
 
 /**
  * Componente React `StepCustomer`. Props: custQ, setCustQ, custHits, pickCustomer, customerId, dupNotices,
- * dup, dismissDup, customer, setCustomer, setC, custField, requireEmail, custInfo, m, newCustomer, addressRef,
+ * dup, dismissDup, customer, setCustomer, setC, custField, requireEmail, needsBirth = false, custInfo, m, newCustomer, addressRef,
  * wears, setWears, showCustErrors, rxWorn, setRxWorn, wornCheck, worn, setWorn, wornFrame, setWornFrame. El
  * contexto, los datos y las reglas están en la cabecera de este archivo.
  */
-export default function StepCustomer({ custQ, setCustQ, custHits, pickCustomer, customerId, dupNotices, dup, dismissDup, customer, setCustomer, setC, custField, requireEmail, custInfo, m, newCustomer, addressRef, wears, setWears, showCustErrors, rxWorn, setRxWorn, wornCheck, worn, setWorn, wornFrame, setWornFrame }) {
+export default function StepCustomer({ custQ, setCustQ, custHits, pickCustomer, customerId, dupNotices, dup, dismissDup, customer, setCustomer, setC, custField, requireEmail, needsBirth = false, custInfo, m, newCustomer, addressRef, wears, setWears, showCustErrors, rxWorn, setRxWorn, wornCheck, worn, setWorn, wornFrame, setWornFrame }) {
   const { t } = useLang();
   return (
     <>
@@ -68,11 +69,15 @@ export default function StepCustomer({ custQ, setCustQ, custHits, pickCustomer, 
         <label>
           <span className="pos-birth-lbl">
             {t("adm.pos.cust.birth")}
+            {/* F24: obligatoria cuando la venta lleva lentes (el laboratorista decide según la edad); opcional si es solo montura. */}
+            {needsBirth ? <i className="pos-req"> *</i> : <small className="pos-opt"> · {t("adm.f24.birth.reqLens")}</small>}
             {/* La edad ya calculada, al lado: el dato con el que de verdad se trabaja. */}
             {ageFrom(customer.birth_date) !== null && <b className="pos-age">{t("adm.pos.cust.age", { n: ageFrom(customer.birth_date) })}</b>}
           </span>
           <input type="date" autoComplete="off" max={birthMax()} value={customer.birth_date} onChange={setC("birth_date")} {...custField("birth_date").props} />
           <FieldError error={custField("birth_date").problem} />
+          {/* Un paciente ya registrado sin fecha de nacimiento: se pide aquí mismo. */}
+          {customerId && !customer.birth_date && !custField("birth_date").problem && <small className="pos-birth-need" role="status">{t("adm.f24.birth.pickedNone")}</small>}
         </label>
       </div>
       </div>

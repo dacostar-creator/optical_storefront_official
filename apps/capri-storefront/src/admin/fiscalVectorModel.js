@@ -97,6 +97,8 @@ const label = (tx, row) => {
     const m = /^fv\.tax\.(\w+)$/.exec(row.label_key);
     if (m) { const k = tx.t(`adm.fin.tax.${m[1]}`); if (k && k !== `adm.fin.tax.${m[1]}`) return k; }
   }
+  // F24: el renglón «Garantías de montura» de Entradas (lo manda el servidor) siempre sale con su etiqueta, nunca con una clave a la vista.
+  if (/warrant/i.test(String(row.label_key || row.id || row.key || ""))) return tx.t("adm.f24.acc.warranty");
   if (row.label) return row.key && row.group === "fees" ? tx.methodLabel(row.label) : String(row.label);
   return String(row.key || row.id);
 };

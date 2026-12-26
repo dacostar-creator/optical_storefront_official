@@ -1,0 +1,44 @@
+/* F24 «Color de la tienda, edad del paciente y garantía de montura» — piezas del panel (los documentos impresos llevan su propio CSS en
+   SaleDocuments.jsx / print/docBand.js). Mapa del módulo: pos/WarrantyOffer.jsx · pos/StepPrice.jsx · PosSaleSummary.jsx · PosConfig.jsx ·
+   Patients.jsx · SaleDetailPanel.jsx */
+
+/* ── Venta nueva: interruptor grande de la garantía ── */
+.pos-warranty { display: flex; align-items: center; gap: 14px; margin: 12px 0 4px; padding: 12px 14px; min-height: 64px; border: 2px solid var(--adm-line); border-radius: var(--adm-r-md, 10px); background: var(--adm-surface); cursor: pointer; transition: border-color .2s var(--adm-ease), background .2s var(--adm-ease); }
+.pos-warranty:hover { border-color: var(--adm-accent-line, var(--adm-line)); }
+.pos-warranty:focus-within { outline: 3px solid var(--adm-accent-line, #8aa); outline-offset: 2px; }
+.pos-warranty.on { border-color: var(--adm-accent, #2563eb); background: var(--adm-accent-soft, #eef3ff); }
+.pos-warranty input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.pos-warranty .sw { flex: 0 0 auto; position: relative; width: 52px; height: 30px; border-radius: 999px; background: var(--adm-line-2, #c4cad6); transition: background .2s var(--adm-ease); }
+.pos-warranty .sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .35); transition: transform .2s var(--adm-ease); }
+.pos-warranty.on .sw { background: var(--adm-accent, #2563eb); }
+.pos-warranty.on .sw::after { transform: translateX(22px); }
+.pos-warranty .tx { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.pos-warranty .tx b { font-size: var(--adm-fs-md, 15px); color: var(--adm-navy, inherit); }
+.pos-warranty .tx small { color: var(--adm-muted); font-size: var(--adm-fs-sm, 13px); }
+.pos-warranty .pr { flex: 0 0 auto; font-size: var(--adm-fs-xl, 20px); font-weight: 700; font-variant-numeric: tabular-nums; color: var(--adm-accent-ink, inherit); white-space: nowrap; }
+@media (max-width: 520px) { .pos-warranty { flex-wrap: wrap; } .pos-warranty .pr { margin-left: 66px; } }
+.pos-warr-row td { background: var(--adm-accent-soft, #f3f6ff); }
+.pos-warr-row td:first-child { padding-left: 22px; }
+.pos-run-warr { color: var(--adm-accent-ink); }
+
+/* ── Edad del paciente ── */
+.f24-age { display: inline-block; padding: 1px 8px; border-radius: var(--adm-radius-pill, 999px); background: var(--adm-accent-soft); color: var(--adm-accent-ink); font-weight: 700; font-size: var(--adm-fs-sm, 13px); white-space: nowrap; }
+.f24-age.missing { background: var(--adm-amber-soft, #fff4d6); color: var(--adm-gold-dark, #8a6200); }
+.pos-birth-need { display: block; margin-top: 4px; color: var(--adm-gold-dark, #8a6200); font-size: var(--adm-fs-sm, 13px); }
+
+/* ── Garantía en el detalle de la venta y en el historial ── */
+.f24-warr-chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 999px; font-size: var(--adm-fs-sm, 13px); font-weight: 700; background: var(--adm-accent-soft, #eef3ff); color: var(--adm-accent-ink, #1d3a8a); border: 1px solid var(--adm-accent-line, #b9c8f5); }
+.f24-warr-chip.expired { background: var(--adm-surface-2, #f1f2f4); color: var(--adm-muted, #5b6472); border-color: var(--adm-line, #d4d8df); }
+
+/* ── Ajustes: tarjeta «Garantía de montura» ── */
+.f24-cfg { display: flex; flex-direction: column; gap: 14px; }
+.f24-cfg .f24-cfg-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px 18px; }
+.f24-cfg textarea { width: 100%; min-height: 84px; resize: vertical; font: inherit; box-sizing: border-box; }
+.f24-cfg .f24-cfg-text { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px 18px; }
+.f24-cfg .f24-cfg-count { color: var(--adm-muted); font-size: var(--adm-fs-xs, 12px); text-align: right; display: block; }
+.f24-cfg .f24-cfg-preview { margin: 0; padding: 10px 12px; border: 1px dashed var(--adm-line-2, #bbb); border-radius: var(--adm-r-md, 10px); background: var(--adm-surface-2, #f7f8fa); font-size: 12px; line-height: 1.4; }
+.f24-cfg .f24-cfg-preview b { display: block; font-size: var(--adm-fs-xs, 12px); letter-spacing: .05em; text-transform: uppercase; color: var(--adm-muted); margin-bottom: 4px; }
+.f24-cfg .field-err { color: var(--adm-red, #b3261e); }
+.f24-cfg .f24-cfg-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.f24-cfg .f24-cfg-markers { color: var(--adm-muted); font-size: var(--adm-fs-sm, 13px); }
+.f24-cfg .f24-cfg-markers code { padding: 0 4px; border-radius: 4px; background: var(--adm-surface-2, #eef0f4); }

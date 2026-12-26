@@ -39,6 +39,12 @@ export function ageFrom(birth, today = new Date()) {
   return age >= 0 && age < 130 ? age : null;
 }
 
+/**
+ * F24 (dueño, 20-dic-2026): la fecha de nacimiento es obligatoria cuando la venta lleva lentes (alguna línea que no sea «solo montura»).
+ * Una línea cuyo lente se quitó (`design_code: ""`) todavía es de lentes: hay que volver a elegir.
+ */
+export const saleNeedsBirth = (lines) => (lines || []).some((l) => l?.selection?.design_code !== "frame-only");
+
 /** Datos de cliente vacíos del formulario de venta. */
 export const EMPTY_CUSTOMER = { first_name: "", last_name: "", email: "", phone: "", birth_date: "", address_1: "", city: "", province: "", postal_code: "" };
 /** Medidas vacías del armazón que el cliente trae puesto. */

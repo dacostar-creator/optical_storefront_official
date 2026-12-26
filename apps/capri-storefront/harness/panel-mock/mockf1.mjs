@@ -15,6 +15,7 @@ import { hooks as HOOKS19, decorate as DECORATE19 } from "./routes19.mjs";
 import { hooks as HOOKS20 } from "./routes20.mjs";
 import { hooks as HOOKS21 } from "./routes21.mjs";
 import { hooks as HOOKS22 } from "./routes22.mjs";
+import { hooks as HOOKS24, s24, decorate24 } from "./routes24.mjs";
 export { install };
 const j = (b, s = 200) => ({ status: s, contentType: "application/json", body: JSON.stringify(b) });
 // F15: interruptor del contrato de F16 (servidor con las listas de desglose). MOCK_F16=1 (por omisión) → los campos nuevos viajan; MOCK_F16=0 → servidor sin
@@ -182,7 +183,7 @@ function withContribution(d) {
 }
 
 // F19: el filtro de pagos automáticos va DESPUÉS del simulador de siempre (apagado de serie: ver routes19.mjs).
-export function respond(method, p, u) { return DECORATE19(method, p, u, respond0(method, p, u), respond0); }
+export function respond(method, p, u) { return decorate24(method, p, DECORATE19(method, p, u, respond0(method, p, u), respond0)); }
 function respond0(method, p, u) {
   const q = Object.fromEntries(u.searchParams);
   if (method === "POST" && p === "/admin/pos/sales") {
@@ -229,7 +230,7 @@ function respondBase(method, p, u) {
   if (mode.fail && method === "GET" && !["/admin/team/me", "/version"].includes(p)) return j({ message: "boom" }, 500);
   if (p === "/admin/team/me") { const r = ROLES[mode.role] || ROLES.owner; return j({ ...r, must_change_password: false, email: mode.role + "@opticaelrancho.com", first_name: "Ana", last_name: mode.role === "owner" ? "Lugo" : mode.role, id: "u_" + mode.role }); }
   if (p === "/admin/establishments") return j({ establishments: STORES, stores: STORES, timezone: "America/Chicago" });
-  if (p === "/admin/pos/context") return j(posContext());
+  if (p === "/admin/pos/context") return j(s24.on ? { ...posContext(), frame_warranty: s24.setting } : posContext());
   if (p === "/admin/sales-analytics/insights") return j(insights(q));
   if (p === "/admin/sales-analytics/sales") return j(salesList(q));
   if (p === "/admin/sales-analytics/me") return j(mine(q));
@@ -242,7 +243,7 @@ function respondBase(method, p, u) {
   const ex = EXTRA[p] || EXTRA[p + "?" + [...u.searchParams].map(([k, v]) => k + "=" + v).sort().join("&")];
   if (ex) return j(ex);
   f4.role = mode.role;
-  const hooks = [...HOOKS22, ...HOOKS21, ...HOOKS20, ...HOOKS19, ...HOOKS18, ...HOOKS17, ...HOOKS8, ...HOOKS7, ...HOOKS6, ...HOOKS5, ...HOOKS4, ...HOOKS3, ...HOOKS2];
+  const hooks = [...HOOKS24, ...HOOKS22, ...HOOKS21, ...HOOKS20, ...HOOKS19, ...HOOKS18, ...HOOKS17, ...HOOKS8, ...HOOKS7, ...HOOKS6, ...HOOKS5, ...HOOKS4, ...HOOKS3, ...HOOKS2];
   for (const h of hooks) { const r = h(method, p, q, u); if (r) return r; }
   return base21(method, p, u);
 }
