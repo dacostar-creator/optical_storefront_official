@@ -11,7 +11,10 @@ const svc = (c: MedusaContainer) => c.resolve<PosModuleService>(POS_MODULE);
 
 /** Every warranty not deleted, hidden ones included, in the catalog's order. */
 export async function listWarranties(container: MedusaContainer): Promise<CatalogWarranty[]> {
-  const rows = await svc(container).listPosWarranties({}, { take: 500, order: { sort_order: "ASC", created_at: "ASC" } });
+  // A container without the POS module (a partial boot, a narrow test double) has no catalog: no warranties, not a crash at the till.
+  const pos = svc(container) as PosModuleService | undefined;
+  if (!pos || typeof pos.listPosWarranties !== "function") return [];
+  const rows = await pos.listPosWarranties({}, { take: 500, order: { sort_order: "ASC", created_at: "ASC" } });
   return rows.map(normalizeWarranty).sort(byOrder);
 }
 
