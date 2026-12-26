@@ -15,7 +15,9 @@ export default function PosFramePhoto({ line, size = "" }) {
   // La que se escribe a mano (del paciente o de la tienda fuera de catálogo) lleva la foto que se tomó.
   const own = line?.kind === "own_frame" || line?.kind === "store_frame";
   const src = own ? line.photo : line?.image && resolveImageSized(line.image, 640);
-  const [brokenSrc, setBrokenSrc] = useState(null);
-  if (!src || src === brokenSrc) return <div className={`pos-frame-photo noimg ${size}`}><Icon name={own ? "camera" : "glasses"} size={28} /></div>;
-  return <img className={`pos-frame-photo ${size}`} src={src} alt={own ? t("adm.pos.own.tag") : line.title} onError={() => setBrokenSrc(src)} />;
+  // F25: si la foto falla se reintenta una vez; si tampoco, el icono con «Sin foto» (nunca la imagen rota).
+  const [fail, setFail] = useState({ src: null, n: 0 });
+  const tries = fail.src === src ? fail.n : 0;
+  if (!src || tries > 1) return <div className={`pos-frame-photo noimg ${size}`}><Icon name={own ? "camera" : "glasses"} size={28} /><small>{t("adm.doc.rcpt.noPhoto")}</small></div>;
+  return <img key={tries} className={`pos-frame-photo ${size}`} src={src} alt={own ? t("adm.pos.own.tag") : line.title} onError={() => setFail({ src, n: tries + 1 })} />;
 }

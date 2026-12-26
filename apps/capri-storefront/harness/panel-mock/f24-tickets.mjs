@@ -118,6 +118,7 @@ async function runCase(kind, o, tag) {
   const body = K.html(doc);
   await page.setViewportSize(kind === "job" ? { width: 816, height: 1056 } : kind === "receipt" ? { width: 302, height: 900 } : { width: 1056, height: 816 });
   await page.setContent(pageHtml(`${doc.sale.number}`, body, K.css), { waitUntil: "load" });
+  if (M.fitDocument && kind !== "job") await page.evaluate(`(${M.fitDocument.toString()})(document)`); // lo mismo que hace la app antes de imprimir
   const m = await measure();
   const base = path.join(OUT, `${LABEL}-${tag}`);
   const pdfOpts = kind === "job" ? { format: "Letter", printBackground: true } : kind === "receipt" ? { width: "80mm", height: `${Math.ceil(m.scrollH + 4)}px`, printBackground: true, preferCSSPageSize: false } : { preferCSSPageSize: true, printBackground: true };
@@ -202,8 +203,8 @@ function verify(kind, o, r, tag, { color, cname }) {
     check(`${T}: marca de garantía ${o.warranty ? "presente" : "ausente"}`, o.warranty ? m.marks.length === copies && m.marks.every((x) => x === warrMark(lang)) : m.marks.length === 0, JSON.stringify(m.marks));
   } else {
     const copies = kind === "receipt" ? 1 : 2;
-    if (o.age !== null) check(`${T}: edad en la línea del cliente`, (m.text.match(new RegExp(lang === "es" ? "47 años" : "age 47", "g")) || []).length === copies, `veces=${(m.text.match(/47 años|age 47/g) || []).length}`);
-    else check(`${T}: sin edad no se inventa nada en el recibo`, !/\d+ años|age \d+|no registrada|not on file/.test(m.text));
+    // F26: el recibo lleva la edad en su recuadro junto al nombre, también cuando no está registrada (el dueño: «que siempre aparezca»).
+    check(`${T}: edad en recuadro junto al paciente (${copies})`, m.ages.length === copies && m.ages.every((x) => x.text === ageText(lang, o.age) && x.none === (o.age === null)), JSON.stringify(m.ages.map((x) => x.text)));
     check(`${T}: renglón de garantía ${o.warranty ? "presente" : "ausente"}`, o.warranty ? m.rows.length === copies * (o.long ? 2 : 1) && m.rows.every((x) => x.startsWith(warrRow(lang)) && x.endsWith("$30.00")) : m.rows.length === 0, JSON.stringify(m.rows));
     check(`${T}: letra pequeña ${o.warranty ? "presente en el idioma del ticket" : "ausente"}`, o.warranty ? m.fines.length === copies && m.fines.every((f) => f.text === doc.warranty_text[lang]) : m.fines.length === 0, m.fines[0]?.text?.slice(0, 50));
     if (o.warranty) {

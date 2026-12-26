@@ -206,8 +206,28 @@
 }
 @media (prefers-reduced-motion: reduce) { .sd-panel { animation: none !important; } }
 
+/* La franja de color de la tienda solo existe en el papel. */
+.sd-printband { display: none; }
+.sd-patient { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.sd-patient .sd-name { min-width: 0; overflow-wrap: anywhere; }
+.sd-name-age { display: none; }
+/* F26: la zona fija «Garantías». */
+.sd-warranty-zone .wzone { font-size: var(--adm-fs-sm, 13px); line-height: 1.35; color: var(--adm-ink); overflow-wrap: break-word; }
+.sd-warranty-zone .wz-title { display: block; text-transform: uppercase; letter-spacing: .04em; font-size: var(--adm-fs-xs, 12px); color: var(--adm-muted); margin-bottom: 3px; }
+.sd-warranty-zone .wz-head { font-weight: 700; }
+.sd-warranty-zone .wz-item + .wz-item { margin-top: 6px; }
+.sd-warranty-zone .wfine, .sd-warranty-zone .wz-more, .sd-warranty-zone .wz-extra { font-size: var(--adm-fs-xs, 12px); color: var(--adm-muted); }
+
 /* ── Impresión: solo la ficha ── */
 @media print {
+  .sd-printband { display: block; }
+  .sd-panel::before, .sd-panel::after { display: none !important; } /* el asa de la hoja deslizable del móvil */
+  .sd-printband .sband { margin: 0 0 6px; }
+  /* El nombre del paciente con el peso de la orden de laboratorio. */
+  .sd-name { font-size: 17pt; color: #000; }
+  .sd-name-age { display: inline-block; font-size: 12pt; }
+  .sd-warranty-zone .wzone, .sd-warranty-zone .wz-title, .sd-warranty-zone .wfine, .sd-warranty-zone .wz-more, .sd-warranty-zone .wz-extra { color: #111; }
+  .sd-warranty-zone .wfine { font-size: 8pt; }
   /* Solo se imprime la ficha: se oculta todo lo que no la contiene. La ficha
      vive dentro de .adm-shell, y .adm-shell dentro de #root (no cuelga de <body>):
      sin `:not(#root)` esta regla ocultaba #root entero —la ficha incluida— y el
@@ -300,3 +320,8 @@ html.adm-touch .sd-payfix-main select, html.adm-touch .sd-payfix-main input, htm
 @media (max-width: 480px) {
   .sd-payfix-main { grid-template-columns: minmax(0, 1fr) minmax(0, 7.5rem) auto; }
 }
+
+/* F27 · historial de correcciones de artículos. */
+.es-history { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; font-size: var(--adm-fs-sm, 13px); }
+.es-history p { margin: 0; overflow-wrap: anywhere; }
+.es-history ul { margin: 4px 0 0; padding-left: 18px; }
