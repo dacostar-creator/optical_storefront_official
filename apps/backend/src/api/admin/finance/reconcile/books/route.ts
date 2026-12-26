@@ -27,7 +27,8 @@ export async function GET(req: AuthenticatedMedusaRequest, res: MedusaResponse):
     const store = String(q.store ?? "").trim();
     if (storeIds !== null && store && store !== "all" && !storeIds.includes(store)) throw new PosError("forbidden_store", 403);
     const view = store && store !== "all" ? [store] : storeIds;
-    const loaded = await loadLedger(req.scope, period.months, view);
+    // F24: the sales are collected one by one so the audit can check the frame warranties against the breakdown's sales list.
+    const loaded = await loadLedger(req.scope, period.months, view, { collectOrders: true });
     res.setHeader("Cache-Control", "no-store");
     res.json(booksAuditOf(loaded, period.months));
   });

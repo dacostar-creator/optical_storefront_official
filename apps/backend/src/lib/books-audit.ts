@@ -7,6 +7,7 @@
  *   exactamente su cargo. Cada comprobación: `{ id, expected, actual, diff_cents, ok }` (dólares y centavos de diferencia).
  * Reglas: puro (no lee la base: `booksAuditOf` recibe el libro ya cargado) y en centavos. Nada se escribe. Un desacuerdo NO se corrige
  *   aquí: se muestra, para que el contador y el dueño lo vean.
+ *   F24: con las ventas cargadas una por una, además `warranty_lines_vs_breakdown` (Σ garantías de las líneas = Σ «Garantías» del desglose).
  * Ruta: GET /admin/finance/reconcile/books?from=YYYY-MM&to=YYYY-MM[&store=]. Pruebas: tests/books-audit.test.ts.
  */
 import { cascadeCents, sumParts } from "./finance-waterfall";
@@ -92,6 +93,12 @@ function checksOf(ents: readonly EntityMonth[], ctx: { pnlStore?: ReturnType<typ
     const row = (ctx.pnlStore ?? ctx.pnlTotal)!;
     chk("rules_pnl_result_vs_cascade", k.result ?? 0, cents(row.result));
     chk("rules_pnl_contribution_vs_cascade", k.contribution, cents(row.contribution));
+  }
+  // F24: the frame warranties of the sold lines (what the ledger added line by line) are the «Garantías» of the sales list the breakdown
+  // shows, sale by sale — only where the ledger carried the sales one by one (`collectOrders`).
+  if (ents.some((e) => e.orders)) {
+    const fromOrders = ents.reduce((s, e) => s + Object.values(e.orders ?? {}).reduce((a, o) => a + (o.warranty ?? 0), 0), 0);
+    chk("warranty_lines_vs_breakdown", ents.reduce((s, e) => s + (e.warranty_sales ?? 0), 0), fromOrders);
   }
   const st = statementOf(ents);
   chk("statement_contribution_vs_cascade", k.contribution, st.memo.contribution);

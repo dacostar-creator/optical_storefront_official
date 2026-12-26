@@ -27,6 +27,7 @@ import { listSellers } from "./sellers";
 import { profilesByUser } from "./staff-profile-data";
 import { isEnabled, loadCostToggles, loadDefaultCommissionPct, type CostToggleRow } from "./store-cost-toggle";
 import { STORE_FRAME_COST_SQL } from "./store-frame-cost";
+import { taxableNetCents } from "./frame-warranty";
 import { allocateShared, breakEvenCents, monthlyCharge, taxCategoryOf, TAX_CATEGORIES, type CostItemLike, type PnlInput, type TaxCategory } from "./store-costs";
 import { tenant } from "./tenant";
 import { perSaleFor, perSaleVerdict, PER_SALE_KEY_PREFIX } from "./store-per-sale";
@@ -247,6 +248,11 @@ export interface EntityMonth {
    */
   taxable_net_sales?: number;
   /**
+   * F24 · Σ of the frame warranties sold (cents, without tax; lib/frame-warranty.ts), the part of `net_sales` / `gross_sales` that is warranty
+   * (a sale of the month of the sale, like the rest; its cost is 0). Absent = none.
+   */
+  warranty_sales?: number;
+  /**
    * What the web's customers paid for DELIVERY (the order's shipping lines):
    * income of its own, next to the sales — it is a price the owner sells the
    * delivery at (lib/shipping-rates.ts), not a pass-through. What the carrier
@@ -310,6 +316,8 @@ export interface OrderAcct {
   tax?: number;
   cogs?: number;
   seller_code?: string | null;
+  /** F24 · the frame warranty inside this sale's `gross` and `net` (cents, without tax); 0 / absent = none. */
+  warranty?: number;
 }
 
 export interface LedgerMonth {
@@ -344,6 +352,9 @@ export interface LedgerFact {
   store_frame_cost_cents?: number | null;
   /** sale_fact.category: `own_frame` = the patient brought the frame (cost 0, defined — T11). */
   category?: string | null;
+  /** F24 · the frame warranty inside `total_cents` (cents, no tax) and the tax it carries inside `tax_cents` (lib/frame-warranty.ts). */
+  warranty_cents?: number;
+  warranty_tax_cents?: number;
 }
 
 export interface LedgerItem extends CostItemLike {
@@ -551,7 +562,10 @@ export function ledgerOf(input: LedgerInput): LedgerMonth[] {
       const net = group.reduce((s, l) => s + (l.total_cents - l.tax_cents), 0);
       ent.net_sales += net;
       if (first.channel === "web") ent.web_net_sales = (ent.web_net_sales ?? 0) + net;
-      ent.taxable_net_sales = (ent.taxable_net_sales ?? 0) + group.reduce((s, l) => s + (l.tax_cents > 0 ? l.total_cents - l.tax_cents : 0), 0);
+      // F24: a warranty that carries no tax of its own is not a taxable sale, even when the frame next to it is (lib/frame-warranty.ts taxableNetCents).
+      ent.taxable_net_sales = (ent.taxable_net_sales ?? 0) + group.reduce((s, l) => s + taxableNetCents(l), 0);
+      const warrantyCents = group.reduce((s, l) => s + (Number(l.warranty_cents) || 0), 0);
+      if (warrantyCents) ent.warranty_sales = (ent.warranty_sales ?? 0) + warrantyCents;
       ent.sales_count += 1;
       // The delivery the customer paid for: income, and part of what the gateway charged its fee on.
       const shipping = first.channel === "web" ? Math.max(0, Math.round(input.shippingByOrder?.get(first.order_id) ?? 0)) : 0;
@@ -598,6 +612,7 @@ export function ledgerOf(input: LedgerInput): LedgerMonth[] {
           tax: parts.tax,
           cogs: parts.cogs,
           seller_code: group.find((l) => l.seller_code)?.seller_code ?? null,
+          warranty: warrantyCents,
         };
       }
       for (const l of group) commissionFacts.push({ establishment_id: keyOf(l), seller_id: l.seller_id, seller_code: l.seller_code, net: l.total_cents - l.tax_cents });
@@ -713,6 +728,7 @@ export function sumEntities(list: readonly (EntityMonth | undefined | null)[], e
     out.net_sales += e.net_sales;
     out.web_net_sales = (out.web_net_sales ?? 0) + (e.web_net_sales ?? (e.channel === "web" ? e.net_sales : 0));
     out.taxable_net_sales = (out.taxable_net_sales ?? 0) + (e.taxable_net_sales ?? 0);
+    if (e.warranty_sales) out.warranty_sales = (out.warranty_sales ?? 0) + e.warranty_sales;
     out.shipping_income = (out.shipping_income ?? 0) + (e.shipping_income ?? 0);
     out.sales_tax += e.sales_tax;
     out.gross_sales += e.gross_sales;
@@ -1091,7 +1107,7 @@ export async function loadLedger(container: MedusaContainer, months: string[], s
     })
     .where("sold_date_local", ">=", first)
     .where("sold_date_local", "<=", last)
-    .select("order_id", "sale_id", "channel", "establishment_id", "seller_id", "seller_code", "product_id", "sku", "qty", "total_cents", "tax_cents", "lens_design", "lens_material", "lens_photo", "lens_ar", "lens_finish", "sold_date_local", "lab_surcharge_cents", "category", pg.raw(`${STORE_FRAME_COST_SQL} AS store_frame_cost_cents`))) as Array<Record<string, unknown>>;
+    .select("order_id", "sale_id", "channel", "establishment_id", "seller_id", "seller_code", "product_id", "sku", "qty", "total_cents", "tax_cents", "lens_design", "lens_material", "lens_photo", "lens_ar", "lens_finish", "sold_date_local", "lab_surcharge_cents", "warranty_cents", "warranty_tax_cents", "category", pg.raw(`${STORE_FRAME_COST_SQL} AS store_frame_cost_cents`))) as Array<Record<string, unknown>>;
   const lines: LedgerFact[] = facts.map((f) => ({
     order_id: String(f.order_id),
     sale_id: (f.sale_id as string | null) ?? null,
@@ -1113,6 +1129,8 @@ export async function loadLedger(container: MedusaContainer, months: string[], s
     lab_surcharge_cents: Number(f.lab_surcharge_cents) || 0,
     store_frame_cost_cents: f.store_frame_cost_cents == null ? null : Number(f.store_frame_cost_cents),
     category: (f.category as string | null) ?? null,
+    warranty_cents: Number(f.warranty_cents) || 0,
+    warranty_tax_cents: Number(f.warranty_tax_cents) || 0,
   }));
 
   // Delivery charged on the web's orders (the order's shipping lines of its

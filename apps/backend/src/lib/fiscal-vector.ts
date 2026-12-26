@@ -272,23 +272,39 @@ export function buildFiscalVector(i: FiscalVectorInput): FiscalVector {
   const shipTotal = c(b.sales.shipping_income);
   const split = by !== null || b.sales.count === 0;
   const inRows: FvRow[] = [];
+  // F24 · «Garantías de montura»: an own row inside the inflows, only when some was sold. Each channel's row is what that channel was
+  // charged WITHOUT its warranty, so the rows still add up to the gross and the delivery to the cent.
+  const warrantyTotal = c(b.sales.warranty ?? 0);
   if (split) {
-    const pos = by?.pos ?? { count: 0, gross: 0, shipping: 0, tax: 0, net: 0, cogs: 0 };
-    const web = by?.web ?? { count: 0, gross: 0, shipping: 0, tax: 0, net: 0, cogs: 0 };
-    const rPos = mkRow("inflow.pos", "pos", "fv.inflow.pos", null, c(pos.gross), { sales_count: pos.count });
-    const rWeb = mkRow("inflow.web", "web", "fv.inflow.web", null, c(web.gross), { sales_count: web.count });
+    const pos = by?.pos ?? { count: 0, gross: 0, shipping: 0, tax: 0, net: 0, cogs: 0, warranty: 0 };
+    const web = by?.web ?? { count: 0, gross: 0, shipping: 0, tax: 0, net: 0, cogs: 0, warranty: 0 };
+    const rPos = mkRow("inflow.pos", "pos", "fv.inflow.pos", null, c(pos.gross) - c(pos.warranty ?? 0), { sales_count: pos.count });
+    const rWeb = mkRow("inflow.web", "web", "fv.inflow.web", null, c(web.gross) - c(web.warranty ?? 0), { sales_count: web.count });
     const rShip = mkRow("inflow.shipping", "shipping", "fv.inflow.shipping", null, c(pos.shipping) + c(web.shipping), { sales_count: null });
-    inRows.push(rPos, rWeb, rShip);
+    inRows.push(rPos, rWeb);
     for (const [r, f, name] of [[rPos, pos, "pos"], [rWeb, web, "web"]] as const) {
-      put(r.id, "fv.f.gross_channel", [val("sales", f.count, "count"), op("gross", c(f.gross)), op("tax", c(f.tax)), op("net", c(f.net))], ref("sales", { keys: [name] }), r.amount_cents);
+      const w = c(f.warranty ?? 0);
+      put(r.id, "fv.f.gross_channel", [val("sales", f.count, "count"), op("gross", c(f.gross)), op("tax", c(f.tax)), op("net", c(f.net)), ...(w ? [op("warranty", w)] : [])], ref("sales", { keys: [name] }), r.amount_cents);
     }
+    if (warrantyTotal) {
+      const rWar = mkRow("inflow.warranty", "warranty", "fv.inflow.warranty", null, c(pos.warranty ?? 0) + c(web.warranty ?? 0), { sales_count: null });
+      inRows.push(rWar);
+      put(rWar.id, "fv.f.warranty", [op("warranty", rWar.amount_cents)], ref("sales", { keys: ["warranty"] }), rWar.amount_cents);
+    }
+    inRows.push(rShip);
     put(rShip.id, "fv.f.shipping", [val("sales_with_delivery", web.count, "count"), op("shipping", rShip.amount_cents)], ref("sales", { keys: ["shipping"] }), rShip.amount_cents);
   } else {
     // Sales exist but the ledger did not carry them one by one: no channel split to show (never invented).
-    const rAll = mkRow("inflow.sales", "sales", "fv.inflow.sales", null, K.gross - shipTotal, { sales_count: b.sales.count });
+    const rAll = mkRow("inflow.sales", "sales", "fv.inflow.sales", null, K.gross - shipTotal - warrantyTotal, { sales_count: b.sales.count });
     const rShip = mkRow("inflow.shipping", "shipping", "fv.inflow.shipping", null, shipTotal, { sales_count: null });
-    inRows.push(rAll, rShip);
-    put(rAll.id, "fv.f.gross_channel", [val("sales", b.sales.count, "count"), op("gross", rAll.amount_cents), op("tax", K.tax)], ref("sales"), rAll.amount_cents);
+    inRows.push(rAll);
+    put(rAll.id, "fv.f.gross_channel", [val("sales", b.sales.count, "count"), op("gross", rAll.amount_cents + warrantyTotal), op("tax", K.tax), ...(warrantyTotal ? [op("warranty", warrantyTotal)] : [])], ref("sales"), rAll.amount_cents);
+    if (warrantyTotal) {
+      const rWar = mkRow("inflow.warranty", "warranty", "fv.inflow.warranty", null, warrantyTotal, { sales_count: null });
+      inRows.push(rWar);
+      put(rWar.id, "fv.f.warranty", [op("warranty", warrantyTotal)], ref("sales", { keys: ["warranty"] }), warrantyTotal);
+    }
+    inRows.push(rShip);
     put(rShip.id, "fv.f.shipping", [op("shipping", shipTotal)], ref("sales", { keys: ["shipping"] }), shipTotal);
   }
   const inTotal = sum(inRows.map((r) => r.amount_cents));

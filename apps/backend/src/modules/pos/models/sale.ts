@@ -34,6 +34,8 @@ export const PosSale = model.define("pos_sale", {
   /** Price list total before the discount. */
   list_cents: model.number().nullable(),
   discount_cents: model.number().default(0),
+  /** F24 (lib/frame-warranty.ts): the frame warranty sold, cents without tax; already INSIDE list_cents and total_cents (0 = none). */
+  warranty_cents: model.number().default(0),
   discount_pct: model.float().default(0),
   discount_approval_id: model.text().nullable(),
   /** Paid by the customer (deposits + balances − refunds). */

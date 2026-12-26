@@ -85,6 +85,10 @@ describe("F21 · S3 · rubro a rubro", () => {
       expect(c100(o!.totals.gross)).toBe(c100(b.sales.gross));
       expect(c100(o!.totals.tax)).toBe(c100(b.sales.sales_tax));
       expect(c100(o!.totals.net)).toBe(c100(b.sales.net));
+      // F24 · «Garantías»: inside gross and net; the rows, the channels and the period figure agree
+      expect(c100(o!.totals.warranty)).toBe(c100(b.sales.warranty));
+      expect(o!.rows.reduce((a, r) => a + c100(r.warranty), 0) + c100(o!.omitted.warranty)).toBe(c100(o!.totals.warranty));
+      expect(c100(b.sales.by_channel!.pos.warranty) + c100(b.sales.by_channel!.web.warranty)).toBe(c100(b.sales.warranty));
       expect(c100(o!.totals.shipping)).toBe(c100(b.sales.shipping_income));
       expect(c100(o!.totals.cogs)).toBe(c100(b.waterfall.cogs));
       // rows + omitted = totals (nothing omitted here)
@@ -94,7 +98,7 @@ describe("F21 · S3 · rubro a rubro", () => {
       // by channel adds up too
       expect(c100(b.sales.by_channel!.pos.net) + c100(b.sales.by_channel!.web.net)).toBe(c100(b.sales.net));
       // no customer, no prescription: a row carries only these keys
-      for (const r of o!.rows) expect(Object.keys(r).sort()).toEqual(["cogs", "channel", "date", "gross", "kind", "net", "number", "seller_code", "shipping", "store", "tax"].sort());
+      for (const r of o!.rows) expect(Object.keys(r).sort()).toEqual(["cogs", "channel", "date", "gross", "kind", "net", "number", "seller_code", "shipping", "store", "tax", "warranty"].sort());
     }
   });
 

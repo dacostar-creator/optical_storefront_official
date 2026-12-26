@@ -59,6 +59,17 @@ export const FACTS: LedgerFact[] = [
   // a refund recorded as a negative line (the sale it reverses was another month's)
   fact({ order_id: "o5", total_cents: -4000, sold_date_local: "2026-11-25", seller_code: "ANA", lens_design: null }),
 ];
+/**
+ * F24 · frame warranties (lib/frame-warranty.ts): each line's `total_cents` and `tax_cents` already include them.
+ *   w1 · store A · lenses + frame with the $30 warranty, no tax anywhere (a prescription sale).
+ *   w2 · store A · a frame sold alone (tax 825 on $100) + a $30 warranty WITHOUT tax of its own: 100.00 + 8.25 + 30.00.
+ *   w3 · store B · lenses with a TAXABLE warranty (tax 248 is the warranty's alone).
+ */
+export const WARRANTY_FACTS: LedgerFact[] = [
+  fact({ order_id: "ww1", total_cents: 18000 + 3000, tax_cents: 0, sold_date_local: "2026-11-06", warranty_cents: 3000, warranty_tax_cents: 0 }),
+  fact({ order_id: "ww2", total_cents: 10000 + 825 + 3000, tax_cents: 825, sold_date_local: "2026-11-14", lens_design: null, warranty_cents: 3000, warranty_tax_cents: 0 }),
+  fact({ order_id: "ww3", establishment_id: B, total_cents: 24000 + 3000 + 248, tax_cents: 248, sold_date_local: "2026-11-22", warranty_cents: 3000, warranty_tax_cents: 248 }),
+];
 export const PAYS = [
   { establishment_id: A, fee_cents: 580, created_at: "2026-11-05T15:00:00Z", sale_status: "completed" },
   { establishment_id: A, fee_cents: 320, created_at: "2026-11-12T15:00:00Z", sale_status: "completed" },
@@ -97,6 +108,8 @@ export const CASES: Case[] = [
   { name: "sin reglas de porcentaje", rules: RULES.filter((r) => r.match_key !== "reserva_devoluciones"), withWeb: true },
   { name: "mes sin ventas en el mostrador (solo gastos)", facts: FACTS.filter((f) => f.sold_date_local.startsWith("2026-10")), pays: [] },
   { name: "sin partidas de costo (solo ventas)", items: [], withWeb: true },
+  // F24: sales with a frame warranty (last on purpose: other tests address the cases above by position).
+  { name: "ventas con garantía de montura (con y sin impuesto propio)", facts: [...FACTS, ...WARRANTY_FACTS], withWeb: true, overrides: OVERRIDES },
 ];
 
 

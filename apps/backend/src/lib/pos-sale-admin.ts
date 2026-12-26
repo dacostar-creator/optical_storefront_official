@@ -8,6 +8,9 @@
  *                       delivery, promised date, internal note. Never the
  *                       lines, prices or payments: the money stays as recorded
  *                       (balances go through «collect», mistakes through «void»).
+ *  - saleLinesWarranty  F24: the paid frame warranty of each line of the sale, as stored (months, price, tax, starts_on,
+ *                       expires_on), for the sale detail's «Garantía vigente hasta …». Read only: the warranty is never
+ *                       edited after the sale (the money stays as recorded); voiding the sale voids it.
  *  - deleteSale         soft delete. The sale, its payments, cash-ledger lines
  *                       and insurer claims get the same `deleted_at`, the
  *                       Medusa order is soft-deleted and the dashboards' rows
@@ -33,6 +36,7 @@ import type { Prescription } from "@eyewear/shared";
 import { POS_MODULE } from "../modules/pos";
 import type PosModuleService from "../modules/pos/service";
 import { recordAudit } from "./audit";
+import { storedWarrantyOf, type StoredWarranty } from "./frame-warranty";
 import type { EstablishmentRow } from "./establishments";
 import { loadProductMetadata } from "./frame-specs";
 import { syncOrderToSheet } from "./gsheet-sync";
@@ -466,4 +470,20 @@ export async function moveSale(container: MedusaContainer, sale: SaleRow, target
   await recordAudit(container, { actorId, action: "sale.move", entity: "pos_sale", entityId: sale.id, establishmentId: target.id, before: { number: sale.number, establishment_id: sale.establishment_id }, after: { number, establishment_id: target.id } });
   logOf(container).info(`[pos] sale ${sale.number} moved to ${target.code} as ${number} by ${actorId}.`);
   return (await getSale(container, sale.id)) as SaleRow;
+}
+
+/**
+ * F24 · the frame warranty of each line of a sale, in the shape it is stored (lib/frame-warranty.ts StoredWarranty), `null` for a
+ * line without one. The sale detail shows «Garantía vigente hasta …» or «Garantía vencida el …» from `expires_on` (the store's
+ * calendar). Read only; a sale with no order or no lines gives `[]`. Never throws.
+ */
+export async function saleLinesWarranty(container: MedusaContainer, sale: { order_id: string | null }): Promise<Array<{ line_item_id: string; warranty: StoredWarranty | null }>> {
+  if (!sale.order_id) return [];
+  try {
+    const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({ entity: "order", fields: ["id", "items.id", "items.metadata"], filters: { id: sale.order_id } });
+    const items = ((data[0] as { items?: Array<{ id: string; metadata?: Record<string, unknown> | null }> } | undefined)?.items ?? []).filter(Boolean);
+    return items.map((i) => ({ line_item_id: String(i.id), warranty: storedWarrantyOf(i.metadata?.["warranty"]) }));
+  } catch {
+    return [];
+  }
 }

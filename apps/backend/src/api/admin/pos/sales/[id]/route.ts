@@ -1,7 +1,7 @@
 import type { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { listClaims, PosError } from "../../../../../lib/pos-data";
 import { customerContacts, limitedSale, posHandler, posScope, saleForUser, saleInScope } from "../../../../../lib/pos-route";
-import { updateSaleDetails, type SaleDetailsPatch } from "../../../../../lib/pos-sale-admin";
+import { saleLinesWarranty, updateSaleDetails, type SaleDetailsPatch } from "../../../../../lib/pos-sale-admin";
 import { creatorRoleOf } from "../../../../../lib/pos-sale-route";
 import { saleEditDenied, salePermissions } from "../../../../../lib/sale-permissions";
 import { hasPrivilege } from "../../../../../lib/staff-profile";
@@ -18,6 +18,9 @@ import { getSaleStoreFrameCost } from "../../../../../lib/store-frame-cost";
  * catalog AND the person holds costs.view or costs.manage — `{ cost_cents }`
  * (null = «sin definir»), plus `can_edit` (costs.manage and may correct the
  * sale). Receipts and every other caller never get it.
+ *
+ * F24: the full view carries `lines_warranty: [{ line_item_id, warranty }]` (lib/pos-sale-admin.ts saleLinesWarranty): the paid frame
+ * warranty of each line as stored, or null; the panel shows «Garantía vigente hasta …» / «Garantía vencida el …».
  *
  * The full view also says what the person may do with the sale afterwards
  * (`permissions`: can_edit, can_delete, can_move — lib/sale-permissions.ts).
@@ -37,15 +40,18 @@ export async function GET(req: AuthenticatedMedusaRequest, res: MedusaResponse):
       res.json({ sale: limitedSale(sale, sale.customer_id ? contacts.get(sale.customer_id) : null, true), insurance_claims: [], permissions: { can_edit: false, can_delete: false, can_move: false, can_view_rx: false, can_wearing_photo: false } });
       return;
     }
-    const [claims, creatorRole] = await Promise.all([
+    const [claims, creatorRole, linesWarranty] = await Promise.all([
       listClaims(req.scope, { establishmentIds: [sale.establishment_id] }),
       creatorRoleOf(req.scope, sale.seller_id),
+      saleLinesWarranty(req.scope, sale),
     ]);
     const permissions = salePermissions(scope, sale, creatorRole);
     const seesCosts = hasPrivilege(scope, "costs.view") || hasPrivilege(scope, "costs.manage");
     const frameCost = seesCosts ? await getSaleStoreFrameCost(req.scope, sale) : null;
     res.json({
       sale,
+      // F24: the frame warranty of each line, as stored (months, price_cents, tax_cents, starts_on, expires_on), null without one.
+      lines_warranty: linesWarranty,
       insurance_claims: claims.filter((c) => c.sale_id === sale.id).map((c) => ({ id: c.id, payer_name: c.payer_name, covered: c.covered, status: c.status })),
       permissions,
       ...(frameCost ? { store_frame_cost: { cost_cents: frameCost.cost_cents, can_edit: permissions.can_edit && hasPrivilege(scope, "costs.manage") } } : {}),

@@ -68,6 +68,10 @@ export function factFromLine(item: Record<string, unknown>, productMeta: Record<
   // A store frame off the catalog: a sold frame with no product; brand and model as typed.
   const offCat = (md.kind === "store-frame" ? md.store_frame ?? null : null) as { brand?: string | null; model?: string | null; description?: string | null } | null;
   const withLenses = Boolean(sel.design_code) && sel.design_code !== "frame-only";
+  // F24 (lib/frame-warranty.ts): the warranty is INSIDE list, total and tax; frame_cents and lenses_cents stay the frame's and the lenses'.
+  const warranty = (md.warranty ?? null) as { price_cents?: unknown; tax_cents?: unknown } | null;
+  const warrantyCents = Math.max(0, Math.round(Number(warranty?.price_cents) || 0)) * qty;
+  const warrantyTaxCents = Math.max(0, Math.round(Number(warranty?.tax_cents) || 0)) * qty;
   return {
     order_id: ctx.orderId,
     line_item_id: String(item.id),
@@ -97,6 +101,8 @@ export function factFromLine(item: Record<string, unknown>, productMeta: Record<
     tax_cents: tax,
     frame_cents: cents(md.frame_price) * qty,
     lenses_cents: cents(md.lens_addon) * qty,
+    warranty_cents: warrantyCents,
+    warranty_tax_cents: warrantyTaxCents,
     // A high power's lab surcharge, once per lens job (lib/lab-surcharge.ts).
     lab_surcharge_cents: withLenses && md.prescription_id ? ctx.surchargeByRx?.get(String(md.prescription_id)) ?? 0 : 0,
     total_cents: total,

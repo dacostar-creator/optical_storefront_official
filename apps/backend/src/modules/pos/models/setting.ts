@@ -15,5 +15,7 @@ export const PosSetting = model.define("pos_setting", {
   backdate_limits: model.json().nullable(),
   /** F17 (lib/rx-use.ts): { enabled, default } — lenses only for distance / near with a multifocal prescription; null = on, "full". */
   rx_use: model.json().nullable(),
+  /** F24 (lib/frame-warranty.ts): { enabled, price_cents, months, taxable, text: { es, en } } — the paid frame warranty; null = on, $30, 12 months, no tax. */
+  frame_warranty: model.json().nullable(),
   updated_by: model.text().nullable(),
 });

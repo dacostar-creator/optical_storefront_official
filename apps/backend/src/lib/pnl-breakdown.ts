@@ -117,6 +117,8 @@ export interface SaleRow {
   net: number;
   /** The cascade's cost of goods of this sale. */
   cogs: number;
+  /** F24 · «Garantías»: the frame warranty INSIDE `gross` and `net` (no tax, cost 0): gross = frame + lenses + warranty + tax. 0 = none. */
+  warranty: number;
   seller_code: string | null;
   /** `refund` when the sale's lines are negative (a return entered as a negative sale). */
   kind: "sale" | "refund";
@@ -129,6 +131,8 @@ export interface SaleFigures {
   tax: number;
   net: number;
   cogs: number;
+  /** F24 · Σ of the rows' «Garantías» (inside `gross` and `net`). */
+  warranty: number;
 }
 
 export interface PnlBreakdown {
@@ -150,6 +154,8 @@ export interface PnlBreakdown {
     web_net: number;
     taxable_net: number;
     exempt_net: number;
+    /** F24 · «Garantías de montura» sold in the period (dollars, no tax): part of `gross` and `net`, as a sale of the month it was made. */
+    warranty: number;
     shipping_income: number;
     count: number;
     avg_ticket: number | null;
@@ -404,15 +410,16 @@ export interface BreakdownInput {
   salaryLines?: boolean;
 }
 
-const figures = (rows: ReadonlyArray<{ gross: number; shipping: number; tax: number; net: number; cogs: number }>): SaleFigures => ({
+const figures = (rows: ReadonlyArray<{ gross: number; shipping: number; tax: number; net: number; cogs: number; warranty: number }>): SaleFigures => ({
   count: rows.length,
   gross: rows.reduce((a, r) => a + r.gross, 0),
   shipping: rows.reduce((a, r) => a + r.shipping, 0),
   tax: rows.reduce((a, r) => a + r.tax, 0),
   net: rows.reduce((a, r) => a + r.net, 0),
   cogs: rows.reduce((a, r) => a + r.cogs, 0),
+  warranty: rows.reduce((a, r) => a + r.warranty, 0),
 });
-const figuresDollars = (f: SaleFigures): SaleFigures => ({ count: f.count, gross: d(f.gross), shipping: d(f.shipping), tax: d(f.tax), net: d(f.net), cogs: d(f.cogs) });
+const figuresDollars = (f: SaleFigures): SaleFigures => ({ count: f.count, gross: d(f.gross), shipping: d(f.shipping), tax: d(f.tax), net: d(f.net), cogs: d(f.cogs), warranty: d(f.warranty) });
 
 /**
  * The breakdown of a period from a loaded ledger. PURE (no I/O): tests/pnl-breakdown.test.ts and tests/one-account.test.ts feed it a
@@ -559,6 +566,7 @@ export function assembleBreakdown(input: BreakdownInput): PnlBreakdown {
       tax: o.tax ?? 0,
       net: o.net,
       cogs: o.cogs ?? 0,
+      warranty: o.warranty ?? 0,
       seller_code: o.seller_code ?? null,
       kind: o.net < 0 ? "refund" : "sale",
     };
@@ -655,6 +663,7 @@ export function assembleBreakdown(input: BreakdownInput): PnlBreakdown {
       web_net: d(web),
       taxable_net: d(e.taxable_net_sales ?? 0),
       exempt_net: d(e.net_sales - (e.taxable_net_sales ?? 0)),
+      warranty: d(e.warranty_sales ?? 0),
       shipping_income: d(e.shipping_income ?? 0),
       count: e.sales_count,
       avg_ticket: e.sales_count ? d(Math.round(e.net_sales / e.sales_count)) : null,
@@ -720,4 +729,4 @@ export function assembleBreakdown(input: BreakdownInput): PnlBreakdown {
   };
 }
 
-const dollarsRow = (r: SaleRow): SaleRow => ({ ...r, gross: d(r.gross), shipping: d(r.shipping), tax: d(r.tax), net: d(r.net), cogs: d(r.cogs) });
+const dollarsRow = (r: SaleRow): SaleRow => ({ ...r, gross: d(r.gross), shipping: d(r.shipping), tax: d(r.tax), net: d(r.net), cogs: d(r.cogs), warranty: d(r.warranty) });

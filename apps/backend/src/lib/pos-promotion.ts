@@ -6,6 +6,7 @@
 import { purchaseSummary } from "./patient-purchases";
 import type { MedusaContainer } from "@medusajs/framework/types";
 import { PosError, quoteSale, type Quote } from "./pos-data";
+import { discountBase } from "./frame-warranty";
 import type { PosLine } from "./pos";
 import { applyPromotion, saleDiscountPct, type AppliedPromotion } from "./promotions";
 import { livePromotion } from "./promotions-data";
@@ -34,7 +35,8 @@ export async function quoteWithPromotion(
   // Switched off, out of its dates or not for this store since the screen loaded.
   if (!promo) throw new PosError("promo_not_available", 409);
   const prior = promo.min_purchases ? (await purchaseSummary(container, customerId)).purchases : 0;
-  const a = applyPromotion(promo, { listCents: first.list_cents, ref, priorPurchases: prior });
+  // F24: a promotion's minimum is measured on frame + lenses, never on the frame warranty.
+  const a = applyPromotion(promo, { listCents: discountBase(first).list_cents, ref, priorPurchases: prior });
   if ("reason" in a) throw new PosError(a.reason, 422, a.min !== undefined ? { min: a.min } : {});
   const { pct, source } = saleDiscountPct(manualPct, a.applied.pct);
   const quote = pct === manualPct ? first : await quoteSale(container, establishmentId, lines, pct);

@@ -364,6 +364,8 @@ export interface PosLineInput {
    * and `cost` (what the shop paid for it, dollars; 0 is valid, absent = unknown).
    */
   store_frame?: unknown;
+  /** F24 (lib/frame-warranty.ts): the patient pays the extra for the frame warranty. Only a boolean; only on a store frame. */
+  warranty?: unknown;
 }
 
 /**
@@ -482,6 +484,8 @@ export interface PosLine {
   frame_price_cents?: number | null;
   /** Store frame off the catalog: what the shop paid for it, in cents; null = not defined (never 0 by default). */
   frame_cost_cents?: number | null;
+  /** F24: the warranty was asked for (lib/frame-warranty.ts); the quote prices it, or refuses it (`warranty_not_allowed`, `warranty_disabled`). */
+  warranty?: boolean;
 }
 
 /** A sale carries one frame: either from the catalog or the customer's own, never both. */
@@ -504,6 +508,9 @@ export function cleanLines(input: unknown): { reason: string } | { lines: PosLin
     if (!design_code) return { reason: "bad_line" };
     const variant_id = kind === "frame" ? text(raw.variant_id, 80) : "";
     if (kind === "frame" && !variant_id) return { reason: "bad_line" };
+    // F24: the warranty is of the store's frame; a frame the customer brought has none to sell (a case is refused when it is priced).
+    if (raw.warranty !== undefined && raw.warranty !== null && typeof raw.warranty !== "boolean") return { reason: "bad_line" };
+    if (kind === "own_frame" && raw.warranty === true) return { reason: "warranty_not_allowed" };
     // A frame the customer brought only makes sense with lenses for it.
     if (kind === "own_frame" && design_code === "frame-only") return { reason: "own_frame_needs_lenses" };
     const photo = typeof raw.photo === "string" && raw.photo.startsWith("data:image/") ? raw.photo : null;
@@ -533,6 +540,7 @@ export function cleanLines(input: unknown): { reason: string } | { lines: PosLin
       own_frame: typed ? specs : null,
       frame_price_cents: store ? store.price_cents : null,
       frame_cost_cents: store ? store.cost_cents : null,
+      ...(raw.warranty === true ? { warranty: true } : {}),
     });
   }
   return { lines };
