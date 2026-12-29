@@ -18,10 +18,11 @@ import { storefrontOrigin } from "./order-access";
 import { getSale, listPaymentMethods, listTerminals, PosError, type SaleRow } from "./pos-data";
 import { loadPrescriptionRecords } from "./prescription-read";
 import { isRxUse, workingRx, type RxUse, type WorkingRx } from "./rx-use";
-import { promoLinePct } from "./price-matrix";
+import { metadataSaysCase, promoLinePct } from "./price-matrix";
 import { localParts } from "./alerts";
 import { ageOn } from "./patient-age";
-import { warrantiesOf, warrantyNotes, type Bi, type StoredWarranty, type WarrantyAppliesTo, type WarrantyNote } from "./frame-warranty";
+import { includedForEarlierLine, warrantiesOf, warrantyNotes, type Bi, type StoredWarranty, type WarrantyAppliesTo, type WarrantyNote } from "./frame-warranty";
+import { listWarranties } from "./warranty-data";
 import { normalizeOwnFrameNotice } from "./own-frame-notice";
 import { getPosSettings } from "./pos-settings";
 import { normalizeColor } from "./store-color";
@@ -368,9 +369,19 @@ export async function buildSaleDocument(
 
   const lines: DocLine[] = [];
   const soldWarranties: StoredWarranty[] = [];
+  // What comes included and is not frozen on the line (sold before the catalog, or before the owner added it) is read from the catalog.
+  const warrantyCatalog = await listWarranties(container).catch(() => []);
+  const soldOn = localParts(new Date(sale.created_at), tenant().timezone).date;
   for (const it of items) {
     const md = mdOf(it);
-    const warranties = warrantiesOf(md);
+    const stored = warrantiesOf(md);
+    const lineKind = md.kind === "own-frame" ? "own_frame" : md.kind === "store-frame" ? "store_frame" : "frame";
+    const lc = (md.lens_config ?? {}) as Record<string, string | null>;
+    const isCase = metadataSaysCase(it.product_id ? productMeta.get(String(it.product_id)) : undefined);
+    // A catalog frame is a line with its product; anything else without one gets nothing by default.
+    const comesWith = (lineKind === "frame" && !it.product_id ? [] : includedForEarlierLine(md, warrantyCatalog, sale.establishment_id, { kind: lineKind, isCase, design_code: lc.design_code, ar_code: lc.ar_code }, soldOn))
+      .filter((w) => !stored.some((x) => x.id === w.id));
+    const warranties = [...comesWith, ...stored];
     soldWarranties.push(...warranties);
     const s = sel(it);
     const own = md.kind === "own-frame";

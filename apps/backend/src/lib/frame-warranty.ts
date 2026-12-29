@@ -418,6 +418,25 @@ function storedEntry(raw: unknown, legacy: boolean): StoredWarranty | null {
   return { id: String(w.id ?? ""), applies_to: appliesTo, name: biOf(w.name), ...money, included: w.included === true, text: biOf(w.text) };
 }
 
+/**
+ * What comes with the product at no charge (the maker's warranty on a catalog frame, any other the owner marks «included») and
+ * is NOT frozen on the line: a sale made before the catalog existed, or before the owner added that warranty. The ticket shows it
+ * counted from the day of the sale (owner, 29-Dec-2026: «deja la garantía preparada en los tickets»). Free, so no figure of the
+ * sale moves; a copy frozen on the line always wins (the caller drops the ids already stored). Pure.
+ */
+export function includedForEarlierLine(metadata: unknown, catalog: ReadonlyArray<CatalogWarranty>, storeId: string, line: WarrantyLine, soldOn: string): StoredWarranty[] {
+  void metadata;
+  return catalog
+    .filter((w) => w.included && inForce(w) && sellsIn(w, storeId) && warrantyFits(w.applies_to, line))
+    .sort(byOrder)
+    .flatMap((w) => {
+      const end = expiresOn(soldOn, w.months);
+      if (!end) return [];
+      const text = filled(w.text, { months: w.months, price_cents: 0, expires_on: end });
+      return [{ id: w.id, applies_to: w.applies_to, name: { ...w.name }, months: w.months, price_cents: 0, tax_cents: 0, included: true, starts_on: soldOn, expires_on: end, text }];
+    });
+}
+
 /** The warranties of an order line as stored (F26 `metadata.warranties`, or F24 `metadata.warranty`); broken entries are dropped. */
 export function warrantiesOf(metadata: unknown): StoredWarranty[] {
   const md = obj(metadata);
