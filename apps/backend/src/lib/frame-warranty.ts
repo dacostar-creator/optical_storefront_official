@@ -86,6 +86,9 @@ const biOf = (v: unknown): Bi => {
 // The catalog (contract C1)
 // ---------------------------------------------------------------------------
 
+/** A text written in one language only reads the same in the other. */
+const bothLangs = (t: Bi): Bi => ({ es: t.es || t.en, en: t.en || t.es });
+
 /** A stored row → a clean warranty. A row without a price is never active. */
 export function normalizeWarranty(row: unknown): CatalogWarranty {
   const r = obj(row);
@@ -94,12 +97,12 @@ export function normalizeWarranty(row: unknown): CatalogWarranty {
   const stores = Array.isArray(r.establishment_ids) ? (r.establishment_ids as unknown[]).filter((s): s is string => typeof s === "string" && Boolean(s)) : null;
   return {
     id: String(r.id ?? ""),
-    name: biOf(r.name),
+    name: bothLangs(biOf(r.name)),
     applies_to: (WARRANTY_APPLIES_TO as readonly string[]).includes(String(r.applies_to)) ? (r.applies_to as WarrantyAppliesTo) : "frame",
     price_cents: price,
     months: intIn(r.months, WARRANTY_MONTHS_MIN, WARRANTY_MONTHS_MAX) ?? 12,
     taxable: r.taxable === true,
-    text: biOf(r.text),
+    text: bothLangs(biOf(r.text)),
     is_active: r.is_active === true && (included || price > 0),
     establishment_ids: stores && stores.length ? stores : null,
     sort_order: Number(r.sort_order) || 0,
@@ -143,12 +146,14 @@ export function cleanWarrantyInput(body: unknown, current: CatalogWarranty | nul
       for (const lang of ["es", "en"] as const) {
         const v = sent[lang];
         if (v === undefined) continue;
-        if (typeof v !== "string" || !v.trim()) return { reason: required };
+        if (typeof v !== "string") return { reason: required };
         if (v.trim().length > max) return { reason: tooLong };
         out[field][lang] = v.trim();
       }
     }
-    if (!out[field].es || !out[field].en) return { reason: required };
+    // Written in one language only: both carry those words (owner, 29-Dec-2026), so no ticket prints an empty warranty.
+    if (!out[field].es && !out[field].en) return { reason: required };
+    out[field] = { es: out[field].es || out[field].en, en: out[field].en || out[field].es };
   }
   if (b.applies_to !== undefined) {
     if (!(WARRANTY_APPLIES_TO as readonly unknown[]).includes(b.applies_to)) return { reason: "bad_warranty" };

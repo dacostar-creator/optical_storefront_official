@@ -53,10 +53,12 @@ describe("C1 · the owner's create and edit", () => {
     expect(reason({ included: false }, MAKER)).toBe("bad_warranty");
   });
 
-  it("name and text are mandatory, in both languages, within their limits", () => {
+  it("name and text are mandatory within their limits; written in one language, both carry it", () => {
     expect(reason({ ...NEW, name: undefined })).toBe("warranty_name_required");
-    expect(reason({ ...NEW, name: { es: "A" } })).toBe("warranty_name_required");
-    expect(reason({ ...NEW, name: { es: "A", en: "  " } })).toBe("warranty_name_required");
+    expect(reason({ ...NEW, name: { es: " ", en: "  " } })).toBe("warranty_name_required");
+    expect(reason({ ...NEW, name: { es: "A" } })).toBeNull();
+    expect(reason({ ...NEW, name: { es: "A", en: "  " } })).toBeNull();
+    expect(reason({ ...NEW, text: { en: "Only English" } })).toBeNull();
     expect(reason({ ...NEW, name: { es: "x".repeat(41), en: "B" } })).toBe("warranty_name_too_long");
     expect(reason({ ...NEW, text: undefined })).toBe("warranty_text_required");
     expect(reason({ ...NEW, text: { es: "x".repeat(WARRANTY_TEXT_MAX + 1), en: "t" } })).toBe("warranty_text_too_long");
