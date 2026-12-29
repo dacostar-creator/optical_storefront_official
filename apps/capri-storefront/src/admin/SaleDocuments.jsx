@@ -205,7 +205,7 @@ export const PRINT_CSS = `${BAND_CSS}
   .duo .half.fit2 .codes .bc svg{height:7.5mm} .duo .half.fit2 .codes .qr{width:21mm} .duo .half.fit2 .codes .qr svg{width:12mm;height:12mm}
   .duo .half.fit2 .foot{padding-top:1px} .duo .half.fit2 .copy{margin-top:0} .duo .half.fit2 .note{margin-top:1px}
   .duo .half.zoomed .wzone,.duo .half.zoomed .wfine,.duo .half.zoomed .wz-head,.duo .half.zoomed .wz-more,.duo .half.zoomed .ownbox{font-size:calc(7pt / var(--z, 1))}
-  .duo .half.zoomed .pname{font-size:calc(15.8pt / var(--z, 1))}
+  .duo .half.zoomed .pname{font-size:calc(13.4pt / var(--z, 1))}
   .duo .half.zoomed .lp{width:calc(35mm / var(--z, 1))} .duo .half.zoomed .phw{width:calc(33mm / var(--z, 1))} .duo .half.zoomed .ph{width:calc(33mm / var(--z, 1));height:calc(18.5mm / var(--z, 1))}
   .jobduo{display:flex;width:100%;height:194mm;overflow:hidden;page-break-after:always}
   .jobduo:last-child{page-break-after:auto}
@@ -235,7 +235,7 @@ export const PRINT_CSS = `${BAND_CSS}
   .wzone.compact{display:flex;flex-wrap:wrap;align-items:baseline;gap:1mm 4mm;margin-top:6px}
   .wzone.compact .wz-list{display:contents}
   .pline{display:flex;align-items:center;justify-content:space-between;gap:1mm 3mm;margin:1.2mm 0}
-  .pname{flex:0 1 auto;font-weight:800;font-size:16.5pt;line-height:1.1;min-width:0;overflow-wrap:anywhere;color:#000}
+  .pname{flex:0 1 auto;font-weight:800;font-size:14pt;line-height:1.1;min-width:0;overflow-wrap:anywhere;color:#000}
   .pline .age{font-size:11pt;padding:.4mm 2mm;border-width:.4mm}
   .ownbox{border:.3mm solid #000;border-radius:1.2mm;padding:1mm 1.6mm;font-size:7.5pt;line-height:1.2;color:#111;overflow-wrap:break-word;break-inside:avoid}
   .ownbox b{display:block;text-transform:uppercase;letter-spacing:.04em}
@@ -247,11 +247,11 @@ export const PRINT_CSS = `${BAND_CSS}
   .rcpt .wzone{margin-top:4px;text-align:left}
   .rcpt .wz-list{display:block} .rcpt .wz-item+.wz-item{margin-top:1.2mm}
   .rcpt .pline{justify-content:center;text-align:center;flex-direction:column;gap:1mm;margin:2mm 0 1mm}
-  .rcpt .pname{display:block;width:100%;font-size:16pt;text-align:center}
+  .rcpt .pname{display:block;width:100%;font-size:14pt;text-align:center}
   .duo .sband{margin:0 -4mm 2mm;width:calc(100% + 8mm)}
   .jobduo .half>.sband{margin:0 0 2mm}
   .jobduo .job .phw{width:86mm} .jobduo .job .ph{width:86mm;height:44mm}
-  .jobduo .job .pt{font-size:26pt;line-height:1.1;margin:2px 0} .jobduo .job .age{font-size:18pt}
+  .jobduo .job .pt{font-size:22pt;line-height:1.1;margin:2px 0} .jobduo .job .age{font-size:18pt}
   .jobduo .wzone.compact{font-size:11.4pt}
   .jobduo .ownbox{font-size:11.4pt} .jobduo .phc{font-size:10.6pt} .jobduo .ph.none span{font-size:12pt}
   @page{margin:6mm 10mm 10mm}
@@ -688,13 +688,13 @@ export function fitDocument(d) {
     if (over()) half.classList.add("fit1");
     for (let z = 0.64; over() && z >= 0.56; z -= 0.02) half.querySelector(".job").style.zoom = String(z);
   });
-  // F26: en el rollo el nombre del paciente va lo más grande que quepa en un renglón (de 18 a 13 pt); si ni así, en dos renglones a 14 pt.
+  // F26: en el rollo el nombre del paciente va lo más grande que quepa en un renglón (de 15 a 12 pt; dueño, 29-dic-2026: «un poquitico más pequeño»); si ni así, en dos renglones a 14 pt.
   d.querySelectorAll(".rcpt .pname").forEach((el) => {
     el.style.whiteSpace = "nowrap";
     el.style.overflow = "hidden";
-    let pt = 18;
+    let pt = 15;
     el.style.fontSize = `${pt}pt`;
-    while (el.scrollWidth > el.clientWidth && pt > 13) { pt -= 0.5; el.style.fontSize = `${pt}pt`; }
+    while (el.scrollWidth > el.clientWidth && pt > 12) { pt -= 0.5; el.style.fontSize = `${pt}pt`; }
     if (el.scrollWidth > el.clientWidth) {
       el.style.whiteSpace = "normal";
       pt = 14;

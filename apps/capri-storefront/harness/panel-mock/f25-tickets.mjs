@@ -99,8 +99,8 @@ const KIND = {
   receipt_duo: { html: (d) => M.receiptDuoHtml(d), css: M.DUO_PAGE_CSS },
   receipt: { html: (d, f) => M.receiptHtml(d, { width: f.roll }), css: M.ROLL_PAGE_CSS },
 };
-// El nombre del paciente en la orden de laboratorio impresa: 26 pt en la ficha doble, reducida al 66 %.
-const LAB_PT = 17.2;
+// El nombre del paciente en la orden de laboratorio impresa: 22 pt en la ficha doble, reducida al 66 %.
+const LAB_PT = 14.5;
 const page = await ctx.newPage();
 await page.emulateMedia({ media: "print" });
 
