@@ -137,9 +137,11 @@ const priceCentsOf = (v) => {
 /** Errores del borrador: { campo: clave de i18n }. Vacío = se puede guardar. */
 export function warrantyDraftProblems(d) {
   const out = {};
+  // Basta escribirlo en un idioma (dueño, 29-dic-2026): el otro lleva las mismas palabras hasta que se traduzca.
+  const noName = !String(d.name_es ?? "").trim() && !String(d.name_en ?? "").trim();
   for (const k of ["name_es", "name_en"]) {
     const v = String(d[k] ?? "").trim();
-    if (!v || v.length > WARRANTY_NAME_MAX) out[k] = "adm.f26.err.name";
+    if ((noName && k === "name_es") || v.length > WARRANTY_NAME_MAX) out[k] = "adm.f26.err.name";
   }
   // Una incluida no se cobra: su precio es $0 y el campo queda bloqueado.
   if (!d.included) {
@@ -149,9 +151,10 @@ export function warrantyDraftProblems(d) {
   }
   const months = Number(d.months);
   if (!Number.isInteger(months) || months < WARRANTY_MONTHS_MIN || months > WARRANTY_MONTHS_MAX) out.months = "adm.f24.cfg.errMonths";
+  const noText = !String(d.es ?? "").trim() && !String(d.en ?? "").trim();
   for (const k of ["es", "en"]) {
     const v = String(d[k] ?? "").trim();
-    if (!v) out[k] = "adm.f26.err.textRequired";
+    if (noText && k === "es") out[k] = "adm.f26.err.textRequired";
     else if (v.length > WARRANTY_TEXT_MAX) out[k] = "adm.err.pos.warranty_text_too_long";
   }
   if (!d.all_stores && !d.establishment_ids.length) out.stores = "adm.f26.err.stores";
@@ -159,13 +162,13 @@ export function warrantyDraftProblems(d) {
   return out;
 }
 export const warrantyDraftBody = (d) => ({
-  name: { es: String(d.name_es).trim(), en: String(d.name_en).trim() },
+  name: { es: String(d.name_es).trim() || String(d.name_en).trim(), en: String(d.name_en).trim() || String(d.name_es).trim() },
   applies_to: d.applies_to,
   included: Boolean(d.included),
   price_cents: d.included ? 0 : priceCentsOf(d.price),
   months: Number(d.months),
   taxable: Boolean(d.taxable),
-  text: { es: String(d.es).trim(), en: String(d.en).trim() },
+  text: { es: String(d.es).trim() || String(d.en).trim(), en: String(d.en).trim() || String(d.es).trim() },
   establishment_ids: d.all_stores ? null : d.establishment_ids,
   is_active: Boolean(d.is_active),
 });

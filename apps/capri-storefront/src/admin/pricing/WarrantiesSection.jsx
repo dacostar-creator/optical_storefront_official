@@ -139,6 +139,7 @@ function WarrantyDialog({ row, stores, onClose, onSaved }) {
             {[false, true].map((inc) => <button key={String(inc)} type="button" className={draft.included === inc ? "on" : ""} aria-pressed={draft.included === inc} onClick={() => draft.included !== inc && setType(inc)} data-testid={`warranty-type-${inc ? "included" : "paid"}`}>{t(inc ? "adm.f26.type.included" : "adm.f26.type.paid")}</button>)}
           </span>
           <small className="pm-f-hint">{t(draft.included ? "adm.f26.dlg.includedHint" : "adm.f26.dlg.paidHint")}</small>
+          <small className="pm-f-hint" data-testid="warranty-one-lang">{t("adm.f28.dlg.oneLang")}</small>
         </div>
         <div className="pm-f-row">
           {["es", "en"].map((lg) => (

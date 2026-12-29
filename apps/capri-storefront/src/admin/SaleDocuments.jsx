@@ -155,7 +155,7 @@ export const PRINT_CSS = `${BAND_CSS}
   .rcpt.w58{width:50mm;padding:3mm 1mm;font-size:11px} .rcpt.w58 table{font-size:10.5px}
   .rcpt.w58 td:first-child{white-space:normal;overflow-wrap:break-word;padding-right:3px}
   .rcpt.w58 td.lp{width:auto;padding:2px 0 0} .rcpt.w58 .phw{width:32mm;margin:0 auto} .rcpt.w58 .ph{width:32mm;height:17mm}
-  .duo{display:flex;width:100%;height:196mm;overflow:hidden;font-size:10.5px;line-height:1.3}
+  .duo{display:flex;width:100%;height:194mm;overflow:hidden;font-size:10.5px;line-height:1.3}
   .duo .half{flex:1 1 0;min-width:0;height:100%;overflow:hidden;padding:0 4mm;display:flex;flex-direction:column}
   .duo .cut{flex:0 0 0;border-left:1.2px dashed #777;position:relative;margin:0 1mm}
   .duo .cut span{position:absolute;top:2mm;left:-6.5px;font-size:13px;line-height:1;color:#555;background:#fff;transform:rotate(90deg)}
@@ -207,7 +207,7 @@ export const PRINT_CSS = `${BAND_CSS}
   .duo .half.zoomed .wzone,.duo .half.zoomed .wfine,.duo .half.zoomed .wz-head,.duo .half.zoomed .wz-more,.duo .half.zoomed .ownbox{font-size:calc(7pt / var(--z, 1))}
   .duo .half.zoomed .pname{font-size:calc(15.8pt / var(--z, 1))}
   .duo .half.zoomed .lp{width:calc(35mm / var(--z, 1))} .duo .half.zoomed .phw{width:calc(33mm / var(--z, 1))} .duo .half.zoomed .ph{width:calc(33mm / var(--z, 1));height:calc(18.5mm / var(--z, 1))}
-  .jobduo{display:flex;width:100%;height:196mm;overflow:hidden;page-break-after:always}
+  .jobduo{display:flex;width:100%;height:194mm;overflow:hidden;page-break-after:always}
   .jobduo:last-child{page-break-after:auto}
   .jobduo .half{flex:1 1 0;min-width:0;height:100%;overflow:hidden}
   .jobduo .job{zoom:.66;max-width:none;padding:0 .12in;page-break-after:auto}
@@ -230,6 +230,7 @@ export const PRINT_CSS = `${BAND_CSS}
   .wzone{box-sizing:border-box;border:.25mm solid #777;border-radius:1.2mm;padding:.9mm 1.6mm;font-size:7.5pt;line-height:1.2;color:#111;overflow-wrap:break-word;break-inside:avoid}
   .wzone .wz-title{display:block;text-transform:uppercase;letter-spacing:.05em}
   .wz-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(48mm,1fr));gap:.8mm 4mm;margin-top:.4mm}
+  .wz-ico{width:1.15em;height:1.15em;vertical-align:-.2em;margin-right:.35em;flex:none}
   .wz-head{font-weight:700} .wz-item.wide{grid-column:1/-1} .wz-extra{margin-top:.5mm} .wz-more{margin-top:.6mm;font-size:7pt;font-style:italic}
   .wzone.compact{display:flex;flex-wrap:wrap;align-items:baseline;gap:1mm 4mm;margin-top:6px}
   .wzone.compact .wz-list{display:contents}
@@ -253,7 +254,7 @@ export const PRINT_CSS = `${BAND_CSS}
   .jobduo .job .pt{font-size:26pt;line-height:1.1;margin:2px 0} .jobduo .job .age{font-size:18pt}
   .jobduo .wzone.compact{font-size:11.4pt}
   .jobduo .ownbox{font-size:11.4pt} .jobduo .phc{font-size:10.6pt} .jobduo .ph.none span{font-size:12pt}
-  @page{margin:8mm}
+  @page{margin:6mm 10mm 10mm}
   @media print{.noprint{display:none}}
 `;
 
@@ -261,9 +262,15 @@ export const PRINT_CSS = `${BAND_CSS}
  * Hoja apaisada para el recibo doble; se añade después del CSS común, así que su @page gana. Sin tamaño de papel fijo: vale carta y A4
  * (la media hoja mide 196 mm de alto, lo que cabe en las dos).
  */
-export const DUO_PAGE_CSS = `@page{size:landscape;margin:6mm} html,body{width:100%;height:100%} body{overflow:hidden}`;
+/**
+ * Márgenes que ninguna impresora de oficina se come (dueño, 29-dic-2026: «le está comiendo un pedazo»): las de tinta no imprimen
+ * hasta ~13 mm del borde por donde sale la hoja y ~6 mm en los otros. En apaisado ese borde es un lado: 12 mm a los lados y 8 mm
+ * arriba y abajo. La hoja doble mide 194 mm de alto: cabe en carta (215,9 − 16) y en A4 (210 − 16) sin depender de la escala.
+ */
+const SAFE_LANDSCAPE_MARGIN = "8mm 12mm";
+export const DUO_PAGE_CSS = `@page{size:landscape;margin:${SAFE_LANDSCAPE_MARGIN}} html,body{width:100%;height:100%} body{overflow:hidden}`;
 /** La ficha doble puede ocupar varias hojas (una por línea con lentes): sin recortar el cuerpo. */
-const JOB_DUO_PAGE_CSS = `@page{size:landscape;margin:6mm}`;
+const JOB_DUO_PAGE_CSS = `@page{size:landscape;margin:${SAFE_LANDSCAPE_MARGIN}}`;
 /** El rollo de una impresora térmica va sin márgenes de página (con 8 mm, el recibo de 72 mm no cabía en el papel). */
 export const ROLL_PAGE_CSS = `@page{margin:0}`;
 /** Ancho del rollo según cómo describió el dueño la impresora: 58 mm si lo dice; si no, 80 mm. */
@@ -312,6 +319,19 @@ const warrantyRows = (l, t, lang, m, cells) => docLineWarranties(l).filter((w) =
  * demás se resumen en un renglón); si se ofrecía una de pago y no se tomó, lo dice; sin ninguna, «no contratadas» o «Sin garantías».
  * `compact` (ficha de laboratorio): solo nombres y vigencia.
  */
+/**
+ * Un icono por tipo de garantía, de trazo negro (sale igual en térmica): escudo = del fabricante (montura de catálogo), gafas =
+ * montura, destello = antirreflejo, lente = lentes; triángulo = aviso de montura del cliente. Mide lo que la letra que acompaña.
+ */
+const WZ_ICON_PATHS = {
+  catalog_frame: '<path d="M12 3l7 3v5c0 4.6-3 8.4-7 10-4-1.6-7-5.400-7-10V6z"/><path d="M9 12l2.200 2.200L15.200 10"/>',
+  frame: '<circle cx="7" cy="13" r="3.600"/><circle cx="17" cy="13" r="3.600"/><path d="M10.600 13h2.800M3.400 12l1.200-4M20.600 12l-1.200-4"/>',
+  ar: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.500 2.500M15.500 15.500L18 18M18 6l-2.500 2.500M8.500 15.500L6 18"/><circle cx="12" cy="12" r="2.200"/>',
+  lenses: '<circle cx="12" cy="12" r="8"/><path d="M8 12a4 4 0 014-4"/>',
+  notice: '<path d="M12 4l9 16H3z"/><path d="M12 10v4.500M12 17.200v.300"/>',
+};
+export const warrantyIconHtml = (kind) => `<svg class="wz-ico" data-warranty-icon="${esc(kind in WZ_ICON_PATHS ? kind : "frame")}" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${WZ_ICON_PATHS[kind] ?? WZ_ICON_PATHS.frame}</svg>`;
+
 export function warrantyZoneHtml(doc, lines, lang, t, { compact = false } = {}) {
   const entries = docWarrantyEntries(lines, docWarrantyNotes(doc));
   const paid = entries.filter((e) => !e.included);
@@ -321,7 +341,7 @@ export function warrantyZoneHtml(doc, lines, lang, t, { compact = false } = {}) 
   const head = (e) => {
     const parts = [e.included ? t("adm.f26.doc.included") : "", bilingual(e.name, lang), monthsLabel(e.months, t),
       e.expires_on ? t(e.included ? "adm.f26.doc.through" : "adm.f26.doc.until", { date: warrantyDate(e.expires_on, lang) }) : ""];
-    return `<div class="wz-head" data-warranty-entry="${esc(e.applies_to)}"${e.included ? " data-included" : ""}>${e.included ? "" : "✓ "}${esc(parts.filter(Boolean).join(" · "))}${e.count > 1 ? ` (×${e.count})` : ""}</div>`;
+    return `<div class="wz-head" data-warranty-entry="${esc(e.applies_to)}"${e.included ? " data-included" : ""}>${warrantyIconHtml(e.applies_to)}${e.included ? "" : "✓ "}${esc(parts.filter(Boolean).join(" · "))}${e.count > 1 ? ` (×${e.count})` : ""}</div>`;
   };
   const noted = new Set([...paid, ...entries.filter((e) => e.included)].filter((e) => e.note).slice(0, DOC_NOTES_MAX));
   // Las que no llevan letra ocupan un renglón entero; las que sí, van en columnas.
@@ -347,7 +367,7 @@ const ownNoticeHtml = (doc, lang, t) => {
   if (!raw) return "";
   const title = t("adm.f25.doc.ownTitle");
   const rest = raw.toLowerCase().startsWith(`${title.toLowerCase()}:`) ? raw.slice(title.length + 1).trim() : raw;
-  return `<div class="ownbox" data-own-notice><b>${esc(title)}</b>${esc(rest.charAt(0).toUpperCase() + rest.slice(1))}</div>`;
+  return `<div class="ownbox" data-own-notice><b>${warrantyIconHtml("notice")}${esc(title)}</b>${esc(rest.charAt(0).toUpperCase() + rest.slice(1))}</div>`;
 };
 
 /**
@@ -706,7 +726,7 @@ export const PAGE_CSS_BY_KIND = { job: JOB_DUO_PAGE_CSS, receipt_duo: DUO_PAGE_C
 async function printHtml(title, body, extraCss = "") {
   const frame = document.createElement("iframe");
   frame.setAttribute("aria-hidden", "true");
-  frame.style.cssText = "position:fixed;left:-400mm;top:0;width:267mm;height:198mm;border:0;pointer-events:none";
+  frame.style.cssText = "position:fixed;left:-400mm;top:0;width:255mm;height:194mm;border:0;pointer-events:none";
   document.body.appendChild(frame);
   const d = frame.contentDocument;
   d.open();
